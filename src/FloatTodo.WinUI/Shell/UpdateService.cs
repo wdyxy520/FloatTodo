@@ -27,6 +27,7 @@ public static class UpdateService
 
     private static CancellationTokenSource? _checkCts;
     private static CancellationTokenSource? _downloadCts;
+    private static int _installStarted;
 
     public static void CancelAll()
     {
@@ -50,7 +51,7 @@ public static class UpdateService
     public static string GetCurrentVersionString()
     {
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.3.6";
+        return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.3.7";
     }
 
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
@@ -219,46 +220,47 @@ public static class UpdateService
 
     public static void ApplyUpdateAndRestart(string? installerPath = null)
     {
-        installerPath ??= ReadyInstallerPath;
-        if (string.IsNullOrEmpty(installerPath) || !File.Exists(installerPath)) return;
+        if (!TryStartInstaller(installerPath, restart: true)) return;
 
-        try
-        {
-            var exePath = Environment.ProcessPath ?? "";
-            var psi = new ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = $"/c start /wait \"\" \"{installerPath}\" /SILENT && start \"\" \"{exePath}\"",
-                CreateNoWindow = true,
-                UseShellExecute = false
-            };
-            Process.Start(psi);
-            Microsoft.UI.Xaml.Application.Current.Exit();
-        }
-        catch
-        {
-            OpenUrl(installerPath);
-        }
+        // Close the window so edits, settings, tray, and native windows are cleaned
+        // up. Setup waits for this process before replacing any application files.
+        if (App.CurrentWindow is { } window) window.RequestExit();
+        else Microsoft.UI.Xaml.Application.Current.Exit();
     }
 
     public static void ApplyUpdateOnExit(string? installerPath = null)
+        => TryStartInstaller(installerPath, restart: false);
+
+    private static bool TryStartInstaller(string? installerPath, bool restart)
     {
         installerPath ??= ReadyInstallerPath;
-        if (string.IsNullOrEmpty(installerPath) || !File.Exists(installerPath)) return;
+        if (string.IsNullOrEmpty(installerPath) || !File.Exists(installerPath)) return false;
+        // The Closed handler can also request installation while an immediate
+        // update is shutting down. Never start two installers for the same exit.
+        if (Interlocked.CompareExchange(ref _installStarted, 1, 0) != 0) return false;
 
         try
         {
             var psi = new ProcessStartInfo
             {
                 FileName = installerPath,
-                Arguments = "/SILENT /NORESTART",
                 UseShellExecute = true
             };
-            Process.Start(psi);
+            psi.ArgumentList.Add("/SILENT");
+            psi.ArgumentList.Add("/NORESTART");
+            psi.ArgumentList.Add($"/WAITFORPID={Environment.ProcessId}");
+            if (restart) psi.ArgumentList.Add("/RESTARTAPP=1");
+            psi.ArgumentList.Add($"/LOG={installerPath}.install.log");
+            using var installer = Process.Start(psi);
+            if (installer is null) throw new InvalidOperationException("Could not start the update installer.");
+            return true;
         }
-        catch
+        catch (Exception ex)
         {
-            // 退出时不阻断
+            Interlocked.Exchange(ref _installStarted, 0);
+            Debug.WriteLine($"[Update] Failed to start installer: {ex}");
+            SetStatus(UpdateStatus.Failed);
+            return false;
         }
     }
 

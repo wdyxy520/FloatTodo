@@ -12,6 +12,7 @@ internal sealed class PreviewInputController : IDisposable
     private readonly MainWindow _main;
     private readonly nint _hwnd;
     private readonly Window _restore = new();
+    private readonly Grid _root = new();
     private readonly Button _button;
     private readonly nint _buttonHwnd;
     private long _addedStyles;
@@ -27,13 +28,21 @@ internal sealed class PreviewInputController : IDisposable
         var presenter = (OverlappedPresenter)_restore.AppWindow.Presenter;
         presenter.SetBorderAndTitleBar(false, false); presenter.IsResizable = false;
         presenter.IsMaximizable = false; presenter.IsMinimizable = false; presenter.IsAlwaysOnTop = true;
-        _button = new() { Content = new FontIcon { Glyph = "\uE890", FontSize = 13 }, MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        _button = new() { Content = AppIcons.Create(AppIcons.Preview), MinWidth = 0, MinHeight = 0, Padding = new(0), CornerRadius = new(6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
         _button.Click += (_, _) => restore();
         ToolTipService.SetToolTip(_button, Shell.Loc.Get("PreviewExitTooltip"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_button, Shell.Loc.Get("PreviewExitName"));
         _button.PointerEntered += (_, _) => _button.Opacity = 1;
         _button.PointerExited += (_, _) => _button.Opacity = Math.Clamp(main.Settings.Appearance.PreviewOpacity, .4, 1);
-        _restore.Content = _button;
+        // This window has its own XAML tree. Put the theme on a parent so the
+        // button template and its icon both resolve resources in that theme.
+        // The default window background is light; cover it with an opaque theme
+        // surface underneath the button's translucent normal/hover fills.
+        _root.Style = (Style)Application.Current.Resources["PreviewRestoreSurface"];
+        UpdateTheme();
+        _root.Children.Add(_button);
+        _restore.Content = _root;
+        _main.PanelRoot.ActualThemeChanged += OnMainThemeChanged;
         _buttonHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_restore);
         NativeMethods.SetWindowLongPtr(_buttonHwnd, -8, _hwnd); // Owned, not a child HWND.
         var ex = NativeMethods.GetWindowLongPtr(_buttonHwnd, -20).ToInt64();
@@ -69,9 +78,11 @@ internal sealed class PreviewInputController : IDisposable
         var input = Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(_restore.AppWindow.Id);
         input.ClearAllRegionRects();
         input.SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [new(0, 0, size, size)]);
-        _button.RequestedTheme = _main.PanelRoot.ActualTheme;
+        UpdateTheme();
         _button.Opacity = Math.Clamp(_main.Settings.Appearance.PreviewOpacity, .4, 1);
     }
+    private void OnMainThemeChanged(FrameworkElement sender, object args) => UpdateTheme();
+    private void UpdateTheme() => _root.RequestedTheme = _main.PanelRoot.ActualTheme;
     public void Disable()
     {
         if (_enabled)
@@ -83,5 +94,10 @@ internal sealed class PreviewInputController : IDisposable
         }
         _restore.AppWindow.Hide();
     }
-    public void Dispose() { Disable(); _restore.Close(); }
+    public void Dispose()
+    {
+        _main.PanelRoot.ActualThemeChanged -= OnMainThemeChanged;
+        Disable();
+        _restore.Close();
+    }
 }

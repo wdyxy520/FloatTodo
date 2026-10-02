@@ -49,10 +49,14 @@ public enum AppTheme
     Dark        // 深色模式
 }
 
+// Keep Timed's persisted value compatible with previous settings.
+public enum PreviewContent { All = 0, Timed = 2 }
+
 public sealed class AppearanceSettings
 {
     public double Opacity { get; set; } = 0.94;
     public double PreviewOpacity { get; set; } = 0.75;
+    public PreviewContent PreviewContent { get; set; } = PreviewContent.All;
     public bool UseMica { get; set; } = true;
     public BackdropType Backdrop { get; set; } = BackdropType.Mica;
     public AppTheme Theme { get; set; } = AppTheme.System;
@@ -70,8 +74,15 @@ public sealed class AppSettings
     public WindowSettings Window { get; set; } = new();
     public AppearanceSettings Appearance { get; set; } = new();
     public UpdateSettings Update { get; set; } = new();
+    public FeatureGuideSettings FeatureGuide { get; set; } = new();
     /// <summary>语言标签，空字符串表示跟随系统。</summary>
     public string Language { get; set; } = "";
+}
+
+public sealed class FeatureGuideSettings
+{
+    public List<string> SeenFeatureIds { get; set; } = [];
+    public bool IsIntroductionInProgress { get; set; }
 }
 
 

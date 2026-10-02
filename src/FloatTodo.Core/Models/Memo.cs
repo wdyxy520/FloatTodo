@@ -17,6 +17,15 @@ public sealed class Memo : ObservableModel
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public int Order { get; set; }
+    // Compatibility mirror of IsArchived for older documents and readers.
+    public bool IsCompleted { get; set; }
+    public bool IsArchived { get; set; }
+    public DateTimeOffset? DueAt { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public int? CountdownMinutes { get; set; }
+    public bool ReminderSent { get; set; }
+    // The fields below remain readable for migration of version 2 documents.
     private string _title = "", _text = "";
     private bool _isChecklist, _showTitle;
     public bool? TitleVisible { get; set; }

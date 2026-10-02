@@ -10,8 +10,15 @@ using Microsoft.UI.Xaml.Media;
 
 namespace FloatTodo.WinUI;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
+#if DEBUG
+    // Allow the isolated development instance to be discovered by native UI
+    // test tools. Production floating windows stay out of the task switcher.
+    private static readonly bool UiTest = Environment.GetCommandLineArgs().Contains("--ui-test") && Environment.GetCommandLineArgs().Contains("--data-dir");
+#else
+    private static readonly bool UiTest = false;
+#endif
     public PanelSurface PanelRoot { get; } = new();
     public Grid DragHandle { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), IsTabStop = true };
     public Grid SettingsDragHandle { get; } = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), IsTabStop = true };
@@ -21,6 +28,10 @@ public sealed class MainWindow : Window
     private readonly Border _solid = new() { CornerRadius = new(10), IsHitTestVisible = false };
     private Microsoft.UI.Xaml.Controls.Primitives.ToggleButton? _pin;
     private Button? _settingsButton;
+    private Button? _addButton, _previewButton;
+    private SelectorBar? _viewSelector;
+    private Action? _updateHeaderLayout;
+    private readonly bool _isFirstRun;
     private Button? _updateButton;
     private TextBlock? _updateFlyoutDesc;
     private readonly Grid _normalHeader;
@@ -39,6 +50,7 @@ public sealed class MainWindow : Window
     public AppSettings Settings => Main.Settings;
     public bool IsDialogOpen => Main.IsDialogOpen;
     private readonly MemoSaveCoordinator _save;
+    private readonly TaskReminderCoordinator _reminders;
     private readonly StorageService _settingsStore;
     private Shell.TrayIconService? _tray;
     private Shell.GlobalHotKeyService? _hotkey;
@@ -71,6 +83,7 @@ public sealed class MainWindow : Window
     private async Task EnterPreviewAsync(bool fromSettings = false)
     {
         if (IsPreviewMode || IsDialogOpen) return;
+        StopFeatureGuide();
         _previewFromSettings = fromSettings;
         ViewModel.FinishEditingExcept();
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(PanelRoot.XamlRoot)) popup.IsOpen = false;
@@ -178,7 +191,7 @@ public sealed class MainWindow : Window
     {
         Title = Loc.Get("WindowTitle");
         // Set before the first Activate/Show, not only after the content has loaded.
-        try { AppWindow.IsShownInSwitchers = false; } catch { }
+        try { AppWindow.IsShownInSwitchers = UiTest; } catch { }
         var appIcoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
         if (System.IO.File.Exists(appIcoPath))
         {
@@ -193,6 +206,7 @@ public sealed class MainWindow : Window
             presenter.IsResizable = false;
         }
         _settingsStore = new(settingsPath);
+        _isFirstRun = !_settingsStore.HasSettings;
         Main = new(viewModel, _settingsStore.LoadSettings());
         Main.SettingsChanged += () =>
         {
@@ -218,6 +232,12 @@ public sealed class MainWindow : Window
         _settingsPage.Visibility = Visibility.Collapsed;
         _settingsPage.Initialize(Main);
         _settingsPage.PeekPreviewRequested += async () => await EnterPreviewAsync(fromSettings: true);
+        _settingsPage.FeatureGuideRequested += () =>
+        {
+            ShowPanel();
+            NavigateToMain();
+            StartFeatureGuide(replay: true);
+        };
         PanelRoot.Children.Add(_settingsPage);
         _previewView = new DesktopPreviewView { DataContext = viewModel, Visibility = Visibility.Collapsed };
         Grid.SetRowSpan(_previewView, 2); PanelRoot.Children.Add(_previewView);
@@ -245,19 +265,18 @@ public sealed class MainWindow : Window
         ConfigureToolWindow();
         ApplyAppearance();
         _save = new(memos, viewModel, DispatcherQueue);
+        _reminders = new(viewModel, DispatcherQueue, task =>
+        {
+            if (App.Notifications?.TryShow(task.Id, task.Text) != true)
+                _tray?.ShowReminder(Loc.Get("TaskReminderTitle"), task.Text);
+            ViewModel.ReminderMessage = Loc.Format("TaskReminderMessage", task.Text);
+        });
         PanelRoot.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Escape && _isSettingsActive && !IsPreviewMode)
             {
                 NavigateToMain();
                 e.Handled = true;
-            }
-        };
-        Closed += (_, _) =>
-        {
-            if (Main.InstallOnExit && !string.IsNullOrEmpty(UpdateService.ReadyInstallerPath))
-            {
-                UpdateService.ApplyUpdateOnExit();
             }
         };
         UpdateService.StatusChanged += _ =>
@@ -269,21 +288,36 @@ public sealed class MainWindow : Window
             ConfigureToolWindow();
             if (!IsPreviewMode && e.WindowActivationState == WindowActivationState.Deactivated) { if (!Main.IsDialogOpen && !_isSettingsActive) ViewModel.FinishEditingExcept(); await _save.FlushAsync(); }
         };
-        AppWindow.Closing += (_, _) =>
-        {
-            if (_closing) return;
-            _closing = true;
-            Shell.UpdateService.CancelAll();
-            _save.FlushSync();
-            _settingsStore.SaveSettingsImmediately(Settings);
-        };
+        AppWindow.Closing += (_, _) => PrepareForExit();
         PanelRoot.Loaded += (_, _) => InitializeShell();
         Closed += (_, _) =>
         {
+            // Window.Close() also needs saving; it need not raise AppWindow.Closing.
+            PrepareForExit();
             _modeRevision++; _previewInput?.Dispose(); _tray?.Dispose(); _hotkey?.Dispose(); _dock?.Dispose();
             _material.SystemBackdrop = null; SystemBackdrop = null;
             _settingsStore.Dispose();
+            if (Main.InstallOnExit && !string.IsNullOrEmpty(UpdateService.ReadyInstallerPath))
+                UpdateService.ApplyUpdateOnExit();
         };
+    }
+
+    internal void RequestExit()
+    {
+        PrepareForExit();
+        Close();
+    }
+
+    private void PrepareForExit()
+    {
+        if (_closing) return;
+        _closing = true;
+        StopFeatureGuide();
+        _reminders.Dispose();
+        UpdateService.CancelAll();
+        ViewModel.FinishEditingExcept();
+        _save.FlushSync();
+        _settingsStore.SaveSettingsImmediately(Settings);
     }
 
     internal void ConfigureInputRegions()
@@ -316,14 +350,15 @@ public sealed class MainWindow : Window
 
     private void OutsideCardPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
     {
-        if (_isSettingsActive) return;
+        if (_isSettingsActive || IsDialogOpen) return;
         DependencyObject? node = e.OriginalSource as DependencyObject;
         while (node is not null && node is not MemoCard) node = VisualTreeHelper.GetParent(node);
         ViewModel.FinishEditingExcept((node as MemoCard)?.DataContext as MemoViewModel);
     }
     private void ConfigureToolWindow()
     {
-        try { AppWindow.IsShownInSwitchers = false; } catch { }
+        try { AppWindow.IsShownInSwitchers = UiTest; } catch { }
+        if (UiTest) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var current = NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64();
         var next = (current | 0x80L) & ~0x40000L; // TOOLWINDOW, never APPWINDOW
@@ -337,11 +372,12 @@ public sealed class MainWindow : Window
         }
     }
 
-    public async void NavigateToSettings()
+    public void NavigateToSettings()
     {
+        StopFeatureGuide();
         if (IsPreviewMode) ExitPreview();
+        if (_isSettingsActive) return;
         ViewModel.FinishEditingExcept();
-        await _save.FlushAsync();
         _isSettingsActive = true;
         Main.IsSettingsOpen = true;
         _settingsPage.RefreshFromSettings();
@@ -351,6 +387,10 @@ public sealed class MainWindow : Window
         _settingsPage.Visibility = Visibility.Visible;
         _previewView.Visibility = Visibility.Collapsed;
         ConfigureInputRegions();
+        // Let layout and input run before taking the save snapshot. Navigation does
+        // not depend on the disk write; FlushAsync retains serialized writes/errors.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            async () => await _save.FlushAsync());
     }
 
     public void NavigateToMain()
@@ -371,119 +411,41 @@ public sealed class MainWindow : Window
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.RowDefinitions.Add(new() { Height = new GridLength(38) });
+        header.RowDefinitions.Add(new() { Height = new GridLength(0) });
 
-        MenuFlyout CreateAddFlyout()
-        {
-            var flyout = new MenuFlyout();
-            var textItem = new MenuFlyoutItem
-            {
-                Text = Loc.Get("MenuAddTextMemo"),
-                Icon = new FontIcon { Glyph = "\uE8C4" }
-            };
-            textItem.Click += async (_, _) =>
-            {
-                ViewModel.NewTextCommand.Execute(null);
-                if (_normalPage is not null) await _normalPage.EnsureAtTopAsync();
-            };
-            var checklistItem = new MenuFlyoutItem
-            {
-                Text = Loc.Get("MenuAddChecklistMemo"),
-                Icon = new FontIcon { Glyph = "\uE73A" }
-            };
-            checklistItem.Click += async (_, _) =>
-            {
-                ViewModel.NewChecklistCommand.Execute(null);
-                if (_normalPage is not null) await _normalPage.EnsureAtTopAsync();
-            };
-            flyout.Items.Add(textItem);
-            flyout.Items.Add(checklistItem);
-            return flyout;
-        }
-
-        var splitContainer = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent)
-        };
-
-        var addBtn = new Button
-        {
-            Content = new FontIcon { Glyph = "\uE710", FontSize = 12 },
-            Style = (Style)Application.Current.Resources["CaptionSplitPrimaryButtonStyle"]
-        };
-        ToolTipService.SetToolTip(addBtn, Loc.Get("BtnAddMemo"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(addBtn, Loc.Get("BtnAddMemo"));
+        var addBtn = _addButton = CaptionButton(AppIcons.Add, Loc.Get("BtnAddMemo"));
         addBtn.Click += async (_, _) =>
         {
-            ViewModel.NewTextCommand.Execute(null);
+            ViewModel.NewMemoCommand.Execute(null);
             if (_normalPage is not null) await _normalPage.EnsureAtTopAsync();
         };
-
-        var addFlyout = CreateAddFlyout();
-        addBtn.ContextFlyout = addFlyout;
-
-        var optionsFlyout = CreateAddFlyout();
-        var optionsBtn = new Button
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        navigation.Children.Add(addBtn);
+        var viewSelector = _viewSelector = new SelectorBar { VerticalAlignment = VerticalAlignment.Center };
+        var notes = new SelectorBarItem { Text = Loc.Get("TaskNotesShort"), Padding = new Thickness(6, 4, 6, 4), Height = 32, MinHeight = 32, FontSize = 12, VerticalContentAlignment = VerticalAlignment.Center };
+        var archive = new SelectorBarItem { Text = Loc.Get("TaskArchiveShort"), Padding = new Thickness(6, 4, 6, 4), Height = 32, MinHeight = 32, FontSize = 12, VerticalContentAlignment = VerticalAlignment.Center };
+        viewSelector.Items.Add(notes);
+        viewSelector.Items.Add(archive);
+        ToolTipService.SetToolTip(notes, Loc.Get("TaskCurrentView"));
+        ToolTipService.SetToolTip(archive, Loc.Get("TaskArchiveView"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(viewSelector, Loc.Get("GuideArchiveTitle"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(notes, Loc.Get("TaskCurrentView"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(archive, Loc.Get("TaskArchiveView"));
+        viewSelector.SelectionChanged += (_, _) =>
         {
-            Content = new FontIcon { Glyph = "\uE70D", FontSize = 8 },
-            Flyout = optionsFlyout,
-            Style = (Style)Application.Current.Resources["CaptionSplitSecondaryButtonStyle"],
-            Opacity = 0,
-            IsHitTestVisible = false,
-            OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) }
+            if (viewSelector.SelectedItem is not null)
+                ViewModel.ShowArchived = viewSelector.SelectedItem == archive;
         };
-        ToolTipService.SetToolTip(optionsBtn, Loc.Get("BtnAddMemoOptions"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(optionsBtn, Loc.Get("BtnAddMemoOptions"));
-
-        bool isPointerOverContainer = false;
-        bool isFlyoutOpen = false;
-        void UpdateOptionsState()
+        ViewModel.PropertyChanged += (_, e) =>
         {
-            bool show = isPointerOverContainer || isFlyoutOpen;
-            optionsBtn.Opacity = show ? 1.0 : 0.0;
-            optionsBtn.IsHitTestVisible = show;
-        }
-
-        splitContainer.PointerEntered += (_, _) =>
-        {
-            isPointerOverContainer = true;
-            UpdateOptionsState();
+            if (e.PropertyName == nameof(TodayViewModel.ShowArchived))
+                viewSelector.SelectedItem = ViewModel.ShowArchived ? archive : notes;
         };
-        splitContainer.PointerExited += (_, _) =>
-        {
-            isPointerOverContainer = false;
-            UpdateOptionsState();
-        };
-
-        optionsFlyout.Opening += (_, _) =>
-        {
-            isFlyoutOpen = true;
-            UpdateOptionsState();
-        };
-        optionsFlyout.Closed += (_, _) =>
-        {
-            isFlyoutOpen = false;
-            UpdateOptionsState();
-        };
-
-        addFlyout.Opening += (_, _) =>
-        {
-            isFlyoutOpen = true;
-            UpdateOptionsState();
-        };
-        addFlyout.Closed += (_, _) =>
-        {
-            isFlyoutOpen = false;
-            UpdateOptionsState();
-        };
-
-        splitContainer.Children.Add(addBtn);
-        splitContainer.Children.Add(optionsBtn);
-
-        Grid.SetColumn(splitContainer, 0);
-        header.Children.Add(splitContainer);
-
+        viewSelector.SelectedItem = ViewModel.ShowArchived ? archive : notes;
+        navigation.Children.Add(viewSelector);
+        Grid.SetColumn(navigation, 0);
+        header.Children.Add(navigation);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DragHandle, Loc.Get("DragMainHandle"));
         Grid.SetColumn(DragHandle, 1);
         DragHandle.Loaded += (_, _) => ConfigureInputRegions();
@@ -491,7 +453,7 @@ public sealed class MainWindow : Window
         header.Children.Add(DragHandle);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        var updateBtn = _updateButton = CaptionButton("\uE896", Loc.Get("TitleBarUpdateReadyToolTip"));
+        var updateBtn = _updateButton = CaptionButton(AppIcons.Download, Loc.Get("TitleBarUpdateReadyToolTip"));
         updateBtn.Visibility = Visibility.Collapsed;
         if (updateBtn.Content is FontIcon uIcon)
         {
@@ -501,7 +463,9 @@ public sealed class MainWindow : Window
         var updateFlyout = new Flyout();
         var flyoutStack = new StackPanel { Spacing = 8, Width = 230, Padding = new Thickness(4) };
         var flyoutHeader = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        flyoutHeader.Children.Add(new FontIcon { Glyph = "\uE896", FontSize = 16, Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 99, 38)) });
+        var downloadIcon = AppIcons.Create(AppIcons.Download);
+        downloadIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 99, 38));
+        flyoutHeader.Children.Add(downloadIcon);
         flyoutHeader.Children.Add(new TextBlock { Text = Loc.Get("UpdateFlyoutTitle"), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         flyoutStack.Children.Add(flyoutHeader);
 
@@ -547,27 +511,21 @@ public sealed class MainWindow : Window
         updateFlyout.Content = flyoutStack;
         updateBtn.Flyout = updateFlyout;
 
-        var settings = _settingsButton = CaptionButton("\uE713", Loc.Get("BtnSettings"));
+        var settings = _settingsButton = CaptionButton(AppIcons.Settings, Loc.Get("BtnSettings"));
         settings.Click += (_, _) => NavigateToSettings();
-        var hide = CaptionButton("\uE8BB", Loc.Get("BtnExit"), isClose: true);
-        hide.Click += (_, _) => Close();
+        var hide = CaptionButton(AppIcons.Close, Loc.Get("BtnExit"), isClose: true);
+        hide.Click += (_, _) => RequestExit();
         _pin = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
         {
-            Content = new FontIcon { Glyph = "\uE718", FontSize = 12 },
-            Width = 30, Height = 30, MinWidth = 0, MinHeight = 0, Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(4),
-            IsChecked = Main.Topmost, VerticalAlignment = VerticalAlignment.Center,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0)
+            Content = AppIcons.Create(AppIcons.Pin),
+            Style = (Style)Application.Current.Resources["IconToggleButtonStyle"],
+            IsChecked = Main.Topmost
         };
-        _pin.Resources["ToggleButtonBackgroundPointerOver"] = (Brush)Application.Current.Resources["CaptionButtonHoverBackground"];
-        _pin.Resources["ToggleButtonBackgroundPressed"] = (Brush)Application.Current.Resources["CaptionButtonPressedBackground"];
-        _pin.Resources["ToggleButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _pin.Resources["ToggleButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         ToolTipService.SetToolTip(_pin, Loc.Get("BtnPin"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_pin, Loc.Get("BtnPin"));
         _pin.Click += (_, _) => Main.Topmost = _pin.IsChecked == true;
         actions.Children.Add(_pin);
-        var preview = CaptionButton("\uE890", Loc.Get("BtnPreview"));
+        var preview = _previewButton = CaptionButton(AppIcons.Preview, Loc.Get("BtnPreview"));
         preview.Click += async (_, _) => await EnterPreviewAsync();
         actions.Children.Add(preview);
         actions.Children.Add(updateBtn);
@@ -575,6 +533,25 @@ public sealed class MainWindow : Window
         actions.Children.Add(hide);
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
+        var twoRows = false;
+        void UpdateHeaderLayout()
+        {
+            if (header.ActualWidth <= 0) return;
+            // Keep a usable drag area even with English labels and an update badge.
+            var compact = navigation.DesiredSize.Width + actions.DesiredSize.Width + 36 > header.ActualWidth;
+            if (compact == twoRows) return;
+            twoRows = compact;
+            header.Height = compact ? 70 : 38;
+            header.RowDefinitions[1].Height = new GridLength(compact ? 32 : 0);
+            Grid.SetRow(actions, compact ? 1 : 0);
+            Grid.SetColumn(actions, compact ? 0 : 2);
+            Grid.SetColumnSpan(actions, compact ? 3 : 1);
+            actions.HorizontalAlignment = HorizontalAlignment.Right;
+        }
+        _updateHeaderLayout = UpdateHeaderLayout;
+        header.SizeChanged += (_, _) => UpdateHeaderLayout();
+        navigation.SizeChanged += (_, _) => UpdateHeaderLayout();
+        actions.SizeChanged += (_, _) => UpdateHeaderLayout();
         return header;
     }
 
@@ -585,7 +562,7 @@ public sealed class MainWindow : Window
         header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
 
-        var backBtn = CaptionButton("\uE72B", Loc.Get("BtnBack"));
+        var backBtn = CaptionButton(AppIcons.Back, Loc.Get("BtnBack"));
         backBtn.Click += (_, _) => NavigateToMain();
         header.Children.Add(backBtn);
 
@@ -602,8 +579,8 @@ public sealed class MainWindow : Window
         header.Children.Add(SettingsDragHandle);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        var hide = CaptionButton("\uE8BB", Loc.Get("BtnExit"), isClose: true);
-        hide.Click += (_, _) => Close();
+        var hide = CaptionButton(AppIcons.Close, Loc.Get("BtnExit"), isClose: true);
+        hide.Click += (_, _) => RequestExit();
         actions.Children.Add(hide);
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
@@ -613,7 +590,7 @@ public sealed class MainWindow : Window
 
     private static Button CaptionButton(string glyph, string label, bool isClose = false)
     {
-        var icon = new FontIcon { Glyph = glyph, FontSize = 12 };
+        var icon = AppIcons.Create(glyph, isClose ? 10 : 16);
         var button = new Button
         {
             Content = icon,
@@ -648,6 +625,7 @@ public sealed class MainWindow : Window
         {
             _updateButton.Visibility = Visibility.Collapsed;
         }
+        _updateHeaderLayout?.Invoke();
     }
 
     private void InitializeShell()
@@ -663,10 +641,11 @@ public sealed class MainWindow : Window
         _tray.PreviewRequested += async () => { if (IsPreviewMode) ShowPanel(); else await EnterPreviewAsync(); };
         _tray.IsPreview = () => IsPreviewMode;
         _tray.SettingsRequested += () => { ShowPanel(); NavigateToSettings(); };
-        _tray.ExitRequested += Close;
+        _tray.ExitRequested += RequestExit;
         _hotkey = new(hwnd, ShowPanel);
         if (!_hotkey.IsRegistered) ViewModel.ErrorMessage = Loc.Get("HotkeyConflict");
         StartBackgroundUpdateCheck();
+        StartFeatureGuide();
     }
 
     private void StartBackgroundUpdateCheck()
@@ -763,6 +742,3 @@ public sealed class MainWindow : Window
         }
     }
 }
-
-
-

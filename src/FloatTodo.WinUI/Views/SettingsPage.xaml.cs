@@ -12,6 +12,7 @@ public sealed partial class SettingsPage : Page
 {
     private MainViewModel? _main;
     private bool _isInitializing;
+    private bool _isRefreshingStartup;
     private int _currentColMode = -1;
     private bool? _isCardInternalWide;
 
@@ -24,10 +25,20 @@ public sealed partial class SettingsPage : Page
     private readonly ColumnDefinition _col2 = new() { Width = new GridLength(1, GridUnitType.Star) };
 
     public event Action? PeekPreviewRequested;
+    public event Action? FeatureGuideRequested;
 
     public SettingsPage()
     {
         InitializeComponent();
+        PreviewContentSelector.Header = Loc.Get("TaskPreviewContent");
+        PreviewContentSelector.Items.Add(Loc.Get("TaskPreviewAll"));
+        PreviewContentSelector.Items.Add(Loc.Get("TaskPreviewTimed"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PreviewContentSelector, Loc.Get("TaskPreviewContent"));
+        PreviewContentSelector.SelectionChanged += (_, _) =>
+        {
+            if (!_isInitializing && _main is not null && PreviewContentSelector.SelectedIndex >= 0)
+                _main.PreviewContent = PreviewContentSelector.SelectedIndex == 1 ? PreviewContent.Timed : PreviewContent.All;
+        };
 
         ActualThemeChanged += (_, _) => UpdatePreviewTheme();
         Loaded += (_, _) =>
@@ -56,6 +67,7 @@ public sealed partial class SettingsPage : Page
         LanguageHint.Text = Loc.Get("LanguageRestart");
         VersionText.Text = $"FloatTodo v{UpdateService.GetCurrentVersionString()}";
         CheckUpdateButton.Click += OnCheckUpdateClicked;
+        ReplayFeatureGuideButton.Click += (_, _) => FeatureGuideRequested?.Invoke();
     }
 
     public void Initialize(MainViewModel main)
@@ -72,6 +84,7 @@ public sealed partial class SettingsPage : Page
         {
             ThemeComboBox.SelectedIndex = Math.Clamp((int)_main.Theme, 0, 2);
             MaterialComboBox.SelectedIndex = Math.Clamp((int)_main.Backdrop, 0, 3);
+            PreviewContentSelector.SelectedIndex = _main.PreviewContent == PreviewContent.Timed ? 1 : 0;
 
             var opacityVal = Math.Clamp(_main.PreviewOpacity * 100, 40, 100);
             PreviewOpacitySlider.Value = opacityVal;
@@ -80,7 +93,6 @@ public sealed partial class SettingsPage : Page
 
             TopmostSwitch.IsOn = _main.Topmost;
             AutoHideSwitch.IsOn = _main.AutoHide;
-            StartupSwitch.IsOn = StartupService.IsEnabled;
             AutoCheckUpdateSwitch.IsOn = _main.AutoCheckUpdate;
             AutoDownloadUpdateSwitch.IsOn = _main.AutoDownloadUpdate;
             InstallOnExitSwitch.IsOn = _main.InstallOnExit;
@@ -110,6 +122,37 @@ public sealed partial class SettingsPage : Page
         {
             _isInitializing = false;
         }
+        _ = RefreshStartupStateAsync();
+    }
+
+    private async Task RefreshStartupStateAsync()
+    {
+        if (_isRefreshingStartup) return;
+        _isRefreshingStartup = true;
+        StartupSwitch.IsEnabled = false;
+        try
+        {
+            // Registry access must not delay the rest of the settings page.
+            var enabled = await Task.Run(() => StartupService.IsEnabled);
+            _isInitializing = true;
+            try
+            {
+                StartupSwitch.IsOn = enabled;
+            }
+            finally
+            {
+                _isInitializing = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[SettingsPage] Failed to read startup state: {ex.Message}");
+        }
+        finally
+        {
+            _isRefreshingStartup = false;
+            StartupSwitch.IsEnabled = true;
+        }
     }
 
     public void UpdatePreviewTheme()
@@ -136,7 +179,6 @@ public sealed partial class SettingsPage : Page
             PreviewTitleText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
             PreviewCheckText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 230, 230, 230));
             PreviewBulletDesc.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 230, 230, 230));
-            PreviewBulletText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 160, 160, 160));
         }
         else
         {
@@ -153,7 +195,6 @@ public sealed partial class SettingsPage : Page
             PreviewTitleText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 28, 28, 28));
             PreviewCheckText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 40, 40, 40));
             PreviewBulletDesc.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 40, 40, 40));
-            PreviewBulletText.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 120, 120, 120));
         }
     }
 
@@ -618,4 +659,3 @@ public sealed partial class SettingsPage : Page
         }
     }
 }
-

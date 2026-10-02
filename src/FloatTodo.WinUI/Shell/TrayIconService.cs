@@ -48,7 +48,7 @@ internal sealed class TrayIconService : IDisposable
             if (msg == _taskbarCreated) Add();
             else if (msg == 0x8001)
             {
-                if (lp == 0x202) OpenRequested?.Invoke();
+                if (lp == 0x202 || lp == 0x405) OpenRequested?.Invoke();
                 else if (lp == 0x205) Menu();
             }
         };
@@ -86,6 +86,16 @@ internal sealed class TrayIconService : IDisposable
     private void Add()
     {
         if (!Shell_NotifyIcon(0, ref _data)) System.Diagnostics.Debug.WriteLine("Tray icon unavailable");
+    }
+
+    public bool ShowReminder(string title, string text)
+    {
+        var info = _data;
+        info.Flags = 0x10; // NIF_INFO
+        info.InfoTitle = title.Length > 63 ? title[..63] : title;
+        info.Info = text.Length > 255 ? text[..255] : text;
+        info.InfoFlags = 1; // NIIF_INFO, with the system notification sound.
+        return Shell_NotifyIcon(1, ref info);
     }
 
     private void Menu()

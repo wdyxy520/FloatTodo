@@ -9,6 +9,9 @@ namespace FloatTodo.WinUI;
 public partial class App : Application
 {
     private MainWindow? _window; private Shell.SingleInstanceService? _instance;
+    internal static MainWindow? CurrentWindow => (Application.Current as App)?._window;
+    private ReminderNotificationService? _notifications;
+    internal static ReminderNotificationService? Notifications => (Application.Current as App)?._notifications;
     public App() => InitializeComponent();
     protected override async void OnLaunched(LaunchActivatedEventArgs e)
     {
@@ -64,12 +67,16 @@ public partial class App : Application
             services.AddSingleton(todayVm);
             Ioc.Default.ConfigureServices(services.BuildServiceProvider());
 
+            _notifications = new ReminderNotificationService(() => _window?.DispatcherQueue.TryEnqueue(() => _window.ShowPanel()));
             _window = new MainWindow(todayVm, service, settingsPath);
             _instance.Listen(() => _window.DispatcherQueue.TryEnqueue(() => _window.ShowPanel()));
             _window.Closed += (_, _) =>
             {
+                _notifications?.Dispose();
+                _notifications = null;
                 _instance?.Dispose();
-                Exit();
+                _instance = null;
+                // Let Window.Close finish; WinUI exits when the last XAML window closes.
             };
             _window.Activate();
         }

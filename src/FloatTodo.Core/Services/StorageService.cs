@@ -34,6 +34,8 @@ public sealed class StorageService : IDisposable
         };
     }
 
+    public bool HasSettings => File.Exists(_settingsFilePath);
+
     public AppSettings LoadSettings()
     {
         lock (_lock)

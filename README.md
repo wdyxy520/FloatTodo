@@ -1,15 +1,19 @@
 # FloatTodo
 
-Windows 桌面悬浮记事工具。基于 **WinUI 3 / .NET 10 / Windows App SDK 2.0.1 Stable** 构建，以 Unpackaged、x64、自包含形式发布。
+Windows 桌面悬浮记事工具。基于 **WinUI 3 / .NET 10 / Windows App SDK 2.5.1** 构建，以 Unpackaged、x64、自包含形式发布。
 
-## 记事
+## 事项与倒计时
 
-- 每张卡片是一篇文本或一份清单。预览不显示操作菜单；点击卡片原位编辑，输入区不再套一层边框。
-- 编辑态底部提供记事菜单和完成按钮。清单空白项隐藏勾选框；Enter 拆分当前项，Shift+Enter 换行，空项 Enter 结束编辑。
-- Ctrl+Enter 完成新建或编辑；文本记事中 Enter 继续用于换行。
-- 已完成项置底，取消完成后恢复原顺序。整张记事可以在文本和清单间转换，保留 ID、标题和空行。
+- 只保留记事列表与归档列表，所有记事统一为文字卡片。内容支持换行，点击文字原位编辑。
+- 标题栏直接提供“记事／归档”切换，选中列表有下划线提示。编辑区左下角提供设置时间与更多菜单，右下角固定为“✓ 保存”；归档（或移回）与删除收进更多菜单，删除置底并使用分隔线。按钮统一使用 Fluent 字体图标。
+- Enter 换行，Ctrl+Enter 保存，Ctrl+Shift+Enter 保存并继续新建。重复点击新增会复用尚未填写的空卡片。
+- 非编辑态悬停或键盘聚焦时在卡片右上角浮现“完成并归档”按钮，正文始终使用完整宽度；编辑态通过更多菜单执行归档，不遮挡输入。右键菜单也提供同一操作。完成后直接移入归档；归档内容正常显示文字，可移回记事列表并恢复原排列位置。没有勾选框开关、自动归档开关或独立已完成列表。
+- 时间为可选项：支持自定义分钟倒计时（10 / 20 / 30 / 60 分钟快捷入口），或日期与可选具体时刻。只选日期时在当天结束时到期。
+- 到期提示一次，事项继续保留并显示逾期状态。更改时间会重新安排提醒；完成、归档或清除时间后停止提醒。时间设置使用轻量浮层，点击外部或按 Escape 关闭，只有点击保存/开始倒计时才应用修改。
+- 倒计时保存实际到期时间，隐藏、休眠或重启不会重置。系统提醒需要应用保持运行（包括隐藏到托盘）；完全退出期间未提示的到期事项会在下次启动补提示。通知显示和声音遵循 Windows 的通知设置。
 - 编辑保存防抖 450 ms，后台串行写入；失焦和关闭时刷新。保存失败保留草稿并显示错误。
-- 数据继续使用 `%LOCALAPPDATA%\FloatTodo\todos.json` 和 `settings.json`。旧记事格式在首次保存升级前备份。
+- 数据继续使用 `%LOCALAPPDATA%\FloatTodo\todos.json` 和 `settings.json`，事项格式版本为 3。旧清单的非空项目会拆成独立事项，保留标题、完成状态和顺序；旧文本标题合并进内容。首次升级保存前备份原文件，旧内容不会直接删除。
+- 首次启动展示新增记事、列表切换与桌面预览的功能介绍；升级只介绍有变化的功能，设置中可重新查看完整介绍。
 
 ## 桌面行为
 
@@ -24,7 +28,7 @@ Windows 桌面悬浮记事工具。基于 **WinUI 3 / .NET 10 / Windows App SDK 
 
 ```powershell
 dotnet build FloatTodo.slnx -c Release
-dotnet test --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c Release
+dotnet run --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c Release -- -noLogo
 ./scripts/publish-winui.ps1 -Installer
 ```
 
@@ -32,13 +36,15 @@ dotnet test --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c 
 
 - `artifacts/publish/win-x64/`：自包含目录。
 - `artifacts/portable/FloatTodo.exe`：自包含单文件，运行时解压依赖。
-- `artifacts/installer/FloatTodo-Setup-0.2.0.exe`：默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装；支持静默安装、覆盖安装和卸载。用户数据不纳入卸载。
+- `artifacts/installer/FloatTodo-Setup-0.3.7.exe`：默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装；支持静默安装、覆盖安装和卸载。用户数据不纳入卸载。
 
 调试时可隔离数据：
 
 ```powershell
 ./artifacts/portable/FloatTodo.exe --data-dir ./artifacts/winui-test-data
 ```
+
+Debug 构建可额外传入 `--ui-test`（须配合 `--data-dir`），让隔离测试窗口出现在任务切换器和界面测试工具中；Release 不启用此行为。
 
 ## 迁移状态
 
@@ -48,7 +54,7 @@ dotnet test --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c 
 ### 背景与置顶
 - 背景设置只保留 Mica / Mica Alt / Acrylic / 纯色，使用系统默认材质参数。材质使用面板内 SystemBackdropElement，随整块面板移动。
 - 标题栏图钉切换正常模式置顶；眼睛按钮进入独立桌面预览。预览默认不透明度 75%（40%–100%），强制置顶、暂停自动隐藏、内容区域点击穿透。右下恢复按钮、托盘“打开”和 Ctrl+Alt+N 均可恢复正常模式。
-- 记事标题可以隐藏/恢复，内容及开关独立保存。
+- 桌面预览保留原有不透明度和点击穿透规则，同时显示剩余时间。设置可选择“全部记事”（默认）或“仅有时间限制的记事”，归档内容始终不进入预览。
 
 
 

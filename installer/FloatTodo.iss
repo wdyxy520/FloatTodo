@@ -1,5 +1,5 @@
 #ifndef AppVersion
- #define AppVersion "0.3.6"
+ #define AppVersion "0.3.7"
 #endif
 [Setup]
 AppId={{D83BFF6F-65F3-4FA7-8C88-1AC1E3CE2C51}
@@ -20,8 +20,8 @@ UninstallDisplayIcon={app}\FloatTodo.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
-CloseApplicationsFilter=FloatTodo.exe
+CloseApplications=force
+CloseApplicationsFilter=*.exe,*.dll
 RestartApplications=no
 DisableProgramGroupPage=yes
 
@@ -41,10 +41,60 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\FloatTodo.exe"; Description: "Open FloatTodo"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\FloatTodo.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: ShouldRestartAfterUpdate
 
 ; User data under LOCALAPPDATA\FloatTodo is deliberately excluded from uninstall.
 
 [Code]
+const
+  SynchronizeAccess = $00100000;
+  WaitObject0 = 0;
+  WaitTimeout = $00000102;
+
+function OpenProcess(Access: LongWord; InheritHandle: Boolean; ProcessId: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function ShouldRestartAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ProcessId: Integer;
+  ProcessHandle: THandle;
+  WaitResult: LongWord;
+begin
+  Result := '';
+  ProcessId := StrToIntDef(ExpandConstant('{param:WAITFORPID|0}'), 0);
+  if ProcessId <= 0 then Exit;
+
+  ProcessHandle := OpenProcess(SynchronizeAccess, False, ProcessId);
+  if ProcessHandle = 0 then
+  begin
+    Log('Update process already exited or is inaccessible; checking file locks.');
+    Exit;
+  end;
+  try
+    Log(Format('Waiting for FloatTodo process %d to exit.', [ProcessId]));
+    WaitResult := WaitForSingleObject(ProcessHandle, 15000);
+    if WaitResult = WaitObject0 then
+      Log('FloatTodo exited; continuing installation.')
+    else if WaitResult = WaitTimeout then
+      // Allow normal shutdown first. Restart Manager then handles remaining
+      // holders of the EXE/DLL files in this installation, including hung apps.
+      Log('FloatTodo exit timed out; Restart Manager will close remaining file holders.')
+    else
+      Result := 'Could not wait for FloatTodo to exit. Close FloatTodo and retry the update.';
+  finally
+    CloseHandle(ProcessHandle);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Command: String;

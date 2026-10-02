@@ -7,82 +7,23 @@ namespace FloatTodo.Core.Tests;
 public class MemoViewModelTests
 {
     [Fact]
-    public void CompletionSinksAndUndoRestoresOriginalOrderAcrossReload()
+    public void CompletingArchivesWithoutReorderingAndRestoringKeepsOriginalPosition()
     {
-        var today = new TodayViewModel([new Memo { IsChecklist = true, Items = [
-            new() { Text = "a", Order = 0 }, new() { Text = "b", Order = 1 }, new() { Text = "c", Order = 2 }
-        ] }]);
-        var memo = today.Memos[0];
-        memo.Items[0].IsCompleted = true;
-        Assert.Equal(["b", "c", "a"], memo.Items.Select(i => i.Text));
-        var reloaded = new TodayViewModel(today.Snapshot()).Memos[0];
-        reloaded.Items.Single(i => i.Text == "a").IsCompleted = false;
-        Assert.Equal(["a", "b", "c"], reloaded.Items.Select(i => i.Text));
+        var today = new TodayViewModel([new() { Text = "a" }, new() { Text = "b" }, new() { Text = "c" }]);
+        var first = today.Memos[0];
+        var moves = 0;
+        today.Memos.CollectionChanged += (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move) moves++; };
+        first.SetArchived(true);
+        Assert.Equal(["b", "c"], today.VisibleMemos.Select(i => i.Text));
+        Assert.Equal(0, moves);
+        var reloaded = new TodayViewModel(today.Snapshot());
+        reloaded.Memos.Single(i => i.Text == "a").SetArchived(false);
+        Assert.Equal(["a", "b", "c"], reloaded.Memos.Select(i => i.Text));
     }
     [Fact]
-    public void EnterReplacesSelectionAndCreatesFollowingItemWithoutChangingIds()
+    public void EditingOneCardClosesPreviousAndSnapshotIsDetached()
     {
-        var today = new TodayViewModel([new Memo { IsChecklist = true, Items = [new() { Text = "abcXYZdef", Order = 0 }, new() { Text = "last", Order = 1 }] }]);
-        var memo = today.Memos[0];
-        var id = memo.Items[0].Id;
-        memo.SplitItem(memo.Items[0], 3, 3);
-        Assert.Equal(["abc", "def", "last"], memo.Items.Select(i => i.Text));
-        Assert.Equal(id, memo.Items[0].Id);
-        Assert.Equal(3, memo.Snapshot().Items.Select(i => i.Order).Distinct().Count());
-    }
-    [Fact]
-    public void AddItemInsertsNewBlankAndSplitItemCreatesNextRow()
-    {
-        var today = new TodayViewModel([]);
-        today.NewChecklistCommand.Execute(null);
-        var memo = today.Memos[0];
-        // Initially NewChecklist added 1 item
-        Assert.Single(memo.Items);
-        memo.AddItem();
-        // Now there are 2 items
-        Assert.Equal(2, memo.Items.Count);
-        memo.SplitItem(memo.Items[0], 0, 0);
-        // Split on first item created another item below it
-        Assert.Equal(3, memo.Items.Count);
-    }
-    [Fact]
-    public void TopDividerAppearsOnlyOnFirstCompletedItemWhenIncompleteExist()
-    {
-        var today = new TodayViewModel([new Memo { IsChecklist = true, Items = [
-            new() { Text = "todo1", Order = 0 },
-            new() { Text = "todo2", Order = 1 },
-            new() { Text = "done1", Order = 2, IsCompleted = true },
-            new() { Text = "done2", Order = 3, IsCompleted = true }
-        ] }]);
-        var memo = today.Memos[0];
-        Assert.False(memo.Items[0].ShowsTopDivider);
-        Assert.False(memo.Items[1].ShowsTopDivider);
-        Assert.True(memo.Items[2].ShowsTopDivider);
-        Assert.False(memo.Items[3].ShowsTopDivider);
-
-        // Mark all as completed -> divider disappears
-        while (memo.Items.Any(i => !i.IsCompleted))
-        {
-            memo.Items.First(i => !i.IsCompleted).IsCompleted = true;
-        }
-        Assert.All(memo.Items, i => Assert.False(i.ShowsTopDivider));
-    }
-    [Fact]
-    public void MoveItemReordersItemsCorrectly()
-    {
-        var today = new TodayViewModel([new Memo { IsChecklist = true, Items = [
-            new() { Text = "a", Order = 0 }, new() { Text = "b", Order = 1 }, new() { Text = "c", Order = 2 }
-        ] }]);
-        var memo = today.Memos[0];
-        memo.MoveItem(memo.Items[0], 1); // Move "a" down by 1
-        Assert.Equal(["b", "a", "c"], memo.Items.Select(i => i.Text));
-        memo.MoveItem(memo.Items[2], -1); // Move "c" up by 1
-        Assert.Equal(["b", "c", "a"], memo.Items.Select(i => i.Text));
-    }
-    [Fact]
-    public void EditingOneCardClosesThePreviousCardAndSnapshotIsDetached()
-    {
-        var today = new TodayViewModel([new Memo { Text = "original" }, new Memo()]);
+        var today = new TodayViewModel([new() { Text = "original" }, new() { Text = "other" }]);
         today.Edit(today.Memos[0]);
         var snapshot = today.Snapshot();
         today.Memos[0].Text = "changed";
@@ -92,140 +33,240 @@ public class MemoViewModelTests
         Assert.Equal("original", snapshot[0].Text);
     }
     [Fact]
-    public void ConversionPreservesMemoIdentityTitleAndEmptyLines()
+    public void MoveMemoReordersAndPersistsOrder()
     {
-        var today = new TodayViewModel([new Memo { Title = "title", Text = "a\n\nb" }]);
-        var memo = today.Memos[0]; var id = memo.Id;
-        memo.ConvertCommand.Execute(null);
-        Assert.Equal(["a", "", "b"], memo.Items.Select(i => i.Text));
-        memo.ConvertCommand.Execute(null);
-        Assert.Equal("a\n\nb", memo.Text);
-        Assert.Equal(id, memo.Id); Assert.Equal("title", memo.Title);
+        var today = new TodayViewModel([new() { Text = "1" }, new() { Text = "2" }, new() { Text = "3" }]);
+        today.MoveMemo(today.Memos[0], 2);
+        Assert.Equal(["2", "3", "1"], new TodayViewModel(today.Snapshot()).Memos.Select(m => m.Text));
     }
     [Fact]
-    public void MoveMemoReordersSavedMemosAndSyncs()
+    public void DraggingCanReorderArchiveAndPersistsOrder()
     {
-        var m1 = new Memo { Text = "1" };
-        var m2 = new Memo { Text = "2" };
-        var m3 = new Memo { Text = "3" };
-        var today = new TodayViewModel([m1, m2, m3]);
-        var savedM1 = today.SavedMemos[0];
-        var savedM3 = today.SavedMemos[2];
-
-        today.MoveMemo(savedM1, 2); // Move first memo to index 2
-        Assert.Equal(["2", "3", "1"], today.SavedMemos.Select(m => m.Text));
+        var today = new TodayViewModel([new() { Text = "a", IsArchived = true }, new() { Text = "b", IsArchived = true }, new() { Text = "done", IsArchived = true }]) { ShowArchived = true };
+        today.VisibleMemos.Move(2, 0);
+        today.SyncSavedMemosOrder();
+        Assert.Equal(["done", "a", "b"], new TodayViewModel(today.Snapshot()).Memos.Select(m => m.Text));
     }
-
     [Fact]
-    public void CompletingItemFiresAtMostSingleMoveEvent()
+    public void RestoringAfterDraggingKeepsHiddenArchiveSlot()
     {
-        var memo = new Memo
-        {
-            IsChecklist = true,
-            Items =
-            [
-                new() { Text = "a", Order = 0 },
-                new() { Text = "b", Order = 1 },
-                new() { Text = "c", Order = 2 },
-                new() { Text = "d", Order = 3 }
-            ]
-        };
-        var today = new TodayViewModel([memo]);
-        var vm = today.Memos[0];
-
-        int moveCount = 0;
-        vm.Items.CollectionChanged += (_, e) =>
-        {
-            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Move)
-                moveCount++;
-        };
-
-        // 勾选首项，在以前的实现中会触发多次连续 Move
-        vm.Items[0].IsCompleted = true;
-
-        Assert.Equal(1, moveCount);
-        Assert.Equal(["b", "c", "d", "a"], vm.Items.Select(i => i.Text));
+        var today = new TodayViewModel([new() { Text = "a" }, new() { Text = "b", IsCompleted = true }, new() { Text = "c" }]);
+        today.MoveMemo(today.Memos[0], 1);
+        today.Memos.Single(m => m.Text == "b").SetArchived(false);
+        Assert.Equal(["c", "b", "a"], today.Memos.Select(m => m.Text));
     }
-
     [Fact]
-    public void ConvertHintAndTitleToggleLabel_AreLocalized()
-    {
-        var prevCulture = System.Globalization.CultureInfo.CurrentUICulture;
-        try
-        {
-            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("zh-CN");
-            var memoZh = new MemoViewModel(new Memo { IsChecklist = true }, () => { }, _ => { }, _ => { });
-            Assert.Equal("转为文本", memoZh.ConvertHint);
-            Assert.Equal("显示标题", memoZh.TitleToggleLabel);
-            memoZh.ShowTitle = true;
-            Assert.Equal("隐藏标题", memoZh.TitleToggleLabel);
-
-            System.Globalization.CultureInfo.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
-            var memoEn = new MemoViewModel(new Memo { IsChecklist = true }, () => { }, _ => { }, _ => { });
-            Assert.Equal("Convert to Text", memoEn.ConvertHint);
-            Assert.Equal("Show Title", memoEn.TitleToggleLabel);
-            memoEn.ShowTitle = true;
-            Assert.Equal("Hide Title", memoEn.TitleToggleLabel);
-        }
-        finally
-        {
-            System.Globalization.CultureInfo.CurrentUICulture = prevCulture;
-        }
-    }
-
-    [Fact]
-    public void ReorderModeTogglesAndResetsOnFinishEditOrConvert()
-    {
-        var memo = new MemoViewModel(new Memo
-        {
-            IsChecklist = true,
-            Items = [new() { Text = "item 1", Order = 0 }, new() { Text = "item 2", Order = 1 }]
-        }, () => { }, _ => { }, _ => { });
-
-        Assert.False(memo.IsReordering);
-        Assert.All(memo.Items, item => Assert.False(item.IsReordering));
-
-        memo.ToggleReorderCommand.Execute(null);
-        Assert.True(memo.IsReordering);
-        Assert.All(memo.Items, item => Assert.True(item.IsReordering));
-
-        memo.FinishEditCommand.Execute(null);
-        Assert.False(memo.IsReordering);
-        Assert.All(memo.Items, item => Assert.False(item.IsReordering));
-
-        memo.BeginEditCommand.Execute(null);
-        memo.ToggleReorderCommand.Execute(null);
-        Assert.True(memo.IsReordering);
-
-        memo.ConvertCommand.Execute(null);
-        Assert.False(memo.IsReordering);
-    }
-
-    [Fact]
-    public void NewMemoIsAtomicallyCreatedInEditingState()
+    public void NewMemoIsCreatedInEditingState()
     {
         var today = new TodayViewModel([]);
-        today.NewTextCommand.Execute(null);
-        Assert.Single(today.Memos);
-        var memo = today.Memos[0];
+        today.NewMemoCommand.Execute(null);
+        var memo = Assert.Single(today.Memos);
         Assert.True(memo.IsEditing);
         Assert.True(memo.IsEmptyNew);
     }
-
     [Fact]
-    public void ConsecutiveAddReusesEmptyNewMemoAndTriggersFeedback()
+    public void ConsecutiveAddReusesEmptyMemoAndTriggersFeedback()
     {
         var today = new TodayViewModel([]);
-        today.NewTextCommand.Execute(null);
+        today.NewMemoCommand.Execute(null);
         var memo = today.Memos[0];
-
-        bool feedbackTriggered = false;
-        memo.ReuseFeedbackRequested += () => feedbackTriggered = true;
-
-        today.NewTextCommand.Execute(null);
-
-        Assert.Single(today.Memos);
-        Assert.Same(memo, today.Memos[0]);
-        Assert.True(feedbackTriggered);
+        var feedback = false;
+        memo.ReuseFeedbackRequested += () => feedback = true;
+        today.NewMemoCommand.Execute(null);
+        Assert.Same(memo, Assert.Single(today.Memos));
+        Assert.True(feedback);
     }
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \t\r\n　")]
+    public void EmptyNewTaskIsDiscarded(string text)
+    {
+        var today = new TodayViewModel([]);
+        today.NewMemoCommand.Execute(null);
+        today.Memos[0].Text = text;
+        today.FinishEditingExcept();
+        Assert.Empty(today.Snapshot());
+        Assert.False(today.IsEditing);
+    }
+    [Fact]
+    public void ClearingExistingTaskDoesNotDeleteIt()
+    {
+        var today = new TodayViewModel([new() { Text = "old" }]);
+        var task = today.Memos[0];
+        today.Edit(task); task.Text = ""; task.FinishEdit();
+        Assert.Same(task, Assert.Single(today.Memos));
+    }
+    [Fact]
+    public void SaveAndAddAnotherCreatesSeparateTask()
+    {
+        var today = new TodayViewModel([]);
+        today.NewMemoCommand.Execute(null);
+        var first = today.Memos[0]; first.Text = "first";
+        first.FinishEdit(); first.RequestNextTask();
+        Assert.Equal(2, today.Memos.Count);
+        Assert.True(today.Memos[0].IsEditing);
+        Assert.False(first.IsEditing);
+    }
+    [Fact]
+    public void TextBoxNewlineNormalizationDoesNotTriggerAnUnnecessarySave()
+    {
+        var today = new TodayViewModel([new() { Text = "title\nbody" }]);
+        var saves = 0;
+        today.SaveRequested += () => saves++;
+        today.Memos[0].Text = "title\rbody";
+        Assert.Equal(0, saves);
+        Assert.Equal("title\nbody", today.Memos[0].Text);
+    }
+    [Theory]
+    [InlineData("\rtitle")]
+    [InlineData("ti\rtle")]
+    [InlineData("title\r")]
+    [InlineData("title\r\r")]
+    [InlineData("title\rbody\rtail")]
+    public void EditorNewlineRoundTripDoesNotReplaceTextOrRecreateEditingCard(string editorText)
+    {
+        var today = new TodayViewModel([new() { Text = "title" }]);
+        var task = today.Memos[0];
+        today.Edit(task);
+        var collectionChanges = 0;
+        today.VisibleMemos.CollectionChanged += (_, _) => collectionChanges++;
+
+        task.EditorText = editorText;
+
+        // The binding reads back the exact native TextBox value, so it has no
+        // replacement to apply that would reset the insertion point.
+        Assert.Equal(editorText, task.EditorText);
+        Assert.Equal(editorText.Replace('\r', '\n'), task.Snapshot().Text);
+        Assert.True(task.IsEditing);
+        Assert.Same(task, Assert.Single(today.VisibleMemos));
+        Assert.Equal(0, collectionChanges);
+    }
+    [Fact]
+    public void StoredTextChangesNotifyTheEditorWithNativeNewlines()
+    {
+        var task = Task();
+        var notifications = new List<string?>();
+        task.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+        task.Text = "first\r\nsecond\nthird";
+
+        Assert.Equal("first\rsecond\rthird", task.EditorText);
+        Assert.Equal("first\nsecond\nthird", task.Text);
+        Assert.Contains(nameof(MemoViewModel.EditorText), notifications);
+    }
+    [Theory]
+    [InlineData("first\nsecond")]
+    [InlineData("first\rsecond")]
+    [InlineData("first\r\nsecond")]
+    public void ExistingLineEndingsDisplayAsOneEditorLineBreak(string storedText)
+    {
+        var today = new TodayViewModel([new() { Text = storedText }]);
+        Assert.Equal("first\rsecond", today.Memos[0].EditorText);
+    }
+    [Fact]
+    public void CountdownAndAbsoluteDeadlineUseSameDueInstantAndReplaceEachOther()
+    {
+        var start = DateTimeOffset.Parse("2026-10-02T12:00:00+08:00");
+        var task = Task();
+        task.SetCountdown(20, start);
+        Assert.Equal(start.AddMinutes(20), task.Deadline);
+        Assert.Equal(20, task.CountdownMinutes);
+        task.SetDate(new(2026, 10, 3), start);
+        Assert.Null(task.DueAt); Assert.Null(task.CountdownMinutes);
+        task.SetDeadline(start.AddHours(1), start);
+        Assert.Null(task.DueDate); Assert.Null(task.CountdownMinutes);
+        Assert.Equal(start.AddHours(1), task.Deadline);
+    }
+    [Fact]
+    public void DueReminderIsOnceAndPersistedAcrossRestart()
+    {
+        var start = DateTimeOffset.Parse("2026-10-02T12:00:00Z");
+        var task = Task(); task.SetCountdown(20, start);
+        Assert.False(task.TryTakeReminder(start.AddMinutes(19)));
+        Assert.True(task.TryTakeReminder(start.AddMinutes(20)));
+        Assert.False(task.TryTakeReminder(start.AddDays(1)));
+        var reloaded = new TodayViewModel([task.Snapshot()]).Memos[0];
+        Assert.False(reloaded.TryTakeReminder(start.AddDays(2)));
+        reloaded.SetCountdown(20, start.AddDays(2));
+        Assert.True(reloaded.TryTakeReminder(start.AddDays(2).AddMinutes(20)));
+    }
+    [Fact]
+    public void CompletedAndClearedTasksDoNotRemind()
+    {
+        var now = DateTimeOffset.Parse("2026-10-02T12:00:00Z");
+        var task = Task(); task.SetCountdown(1, now);
+        task.SetArchived(true);
+        Assert.False(task.TryTakeReminder(now.AddHours(1)));
+        task.SetArchived(false);
+        Assert.True(task.TryTakeReminder(now.AddHours(1)));
+        task.SetCountdown(1, now); task.ClearTime();
+        Assert.False(task.HasTime);
+        Assert.False(task.TryTakeReminder(now.AddDays(1)));
+    }
+    [Fact]
+    public void RefreshingClockDoesNotSaveOrReorderAndPreviewIncludesAllTasks()
+    {
+        var today = new TodayViewModel([new() { Text = "timed" }, new() { Text = "plain" }, new() { Text = "done", IsCompleted = true }]);
+        var timed = today.Memos[0];
+        var now = DateTimeOffset.Parse("2026-10-02T12:00:00Z");
+        timed.SetCountdown(20, now);
+        var saves = 0; today.SaveRequested += () => saves++;
+        timed.RefreshTime(now.AddMinutes(1));
+        timed.RefreshTime(now.AddMinutes(2));
+        Assert.Equal(0, saves);
+        Assert.Equal(["timed", "plain"], today.SavedMemos.Select(m => m.Text));
+    }
+    [Fact]
+    public void SleepOrClosedAppCatchesUpWithoutResettingCountdown()
+    {
+        var now = DateTimeOffset.Parse("2026-10-02T12:00:00Z");
+        var task = Task(); task.SetCountdown(20, now);
+        var reloaded = new TodayViewModel([task.Snapshot()]).Memos[0];
+        Assert.Equal(now.AddMinutes(20), reloaded.Deadline);
+        Assert.True(reloaded.TryTakeReminder(now.AddHours(3)));
+    }
+    [Fact]
+    public void TimeDisplayIsLocalizedAndMarksOverdue()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            var now = DateTimeOffset.Parse("2026-10-02T12:00:00Z");
+            var task = Task(); task.SetCountdown(20, now);
+            System.Globalization.CultureInfo.CurrentUICulture = new("zh-CN");
+            task.RefreshTime(now);
+            Assert.Equal("还剩 20 分钟", task.TimeText);
+            task.RefreshTime(now.AddMinutes(21));
+            Assert.True(task.IsOverdue);
+            Assert.Equal("已逾期 1 分钟", task.TimeText);
+            System.Globalization.CultureInfo.CurrentUICulture = new("en-US");
+            task.RefreshTime(now);
+            Assert.Equal("Remaining: 20 min", task.TimeText);
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
+    }
+    [Fact]
+    public void DateOnlyShowsTodayUntilEndOfDay()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = new("zh-CN");
+            var task = Task(); task.SetDate(new(2026, 10, 2));
+            task.RefreshTime(DateTimeOffset.Parse("2026-10-02T23:59:59Z"), TimeZoneInfo.Utc);
+            Assert.Equal("今天到期", task.TimeText); Assert.False(task.IsOverdue);
+            task.RefreshTime(DateTimeOffset.Parse("2026-10-03T00:00:00Z"), TimeZoneInfo.Utc);
+            Assert.True(task.IsOverdue); Assert.Equal("已到期", task.TimeText);
+        }
+        finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
+    }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void InvalidCountdownDoesNotReplaceExistingTime(int minutes)
+    {
+        var task = Task(); var now = DateTimeOffset.UtcNow; task.SetCountdown(20, now);
+        Assert.Throws<ArgumentOutOfRangeException>(() => task.SetCountdown(minutes, now));
+        Assert.Equal(now.AddMinutes(20), task.Deadline);
+    }
+    private static MemoViewModel Task() => new(new Memo { Text = "task" }, () => { }, _ => { }, _ => { });
 }

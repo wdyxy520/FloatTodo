@@ -168,7 +168,7 @@
     <value>图片壁纸</value>
   </data>
   <data name="PreviewTitleText.Text" xml:space="preserve">
-    <value>今日便签（桌面预览）</value>
+    <value>记事预览</value>
   </data>
   <data name="PreviewCheckText.Text" xml:space="preserve">
     <value>拖动滑块实时观察透光效果</value>
@@ -244,13 +244,13 @@
 
   <!-- XAML x:Uid Keys (MemoCard) -->
   <data name="DeleteMemoMenuItem.Text" xml:space="preserve">
-    <value>删除记事</value>
+    <value>删除事项</value>
   </data>
   <data name="TitleEditor.PlaceholderText" xml:space="preserve">
     <value>标题</value>
   </data>
   <data name="BodyEditor.PlaceholderText" xml:space="preserve">
-    <value>记一条…</value>
+    <value>记一件事…</value>
   </data>
   <data name="MoveUpMenuItem.Text" xml:space="preserve">
     <value>上移一行</value>
@@ -261,10 +261,10 @@
   <data name="DeleteItemMenuItem.Text" xml:space="preserve">
     <value>删除此项</value>
   </data>
-  <data name="AddItemButton.Content" xml:space="preserve">
-    <value>＋ 添加一项</value>
+  <data name="AddItemLabel.Text" xml:space="preserve">
+    <value>添加一项</value>
   </data>
-  <data name="DoneButton.Content" xml:space="preserve">
+  <data name="DoneButtonLabel.Text" xml:space="preserve">
     <value>完成</value>
   </data>
 
@@ -366,10 +366,10 @@
     <value>拖拽排序或点击选项 (Alt+上下键)</value>
   </data>
   <data name="CardDeleteMemo" xml:space="preserve">
-    <value>删除记事</value>
+    <value>删除事项</value>
   </data>
   <data name="CardDoneTooltip" xml:space="preserve">
-    <value>完成（Ctrl+Enter）</value>
+    <value>保存事项（Ctrl+Enter）</value>
   </data>
   <data name="CardAddItemPlaceholder" xml:space="preserve">
     <value>添加一项…</value>
@@ -393,7 +393,7 @@
     <value>未能识别的版本号格式</value>
   </data>
   <data name="BtnAddMemo" xml:space="preserve">
-    <value>新建记事</value>
+    <value>新增记事</value>
   </data>
   <data name="BtnAddMemoOptions" xml:space="preserve">
     <value>更多新建选项</value>
@@ -449,4 +449,59 @@
   <data name="UpdateRestartButton" xml:space="preserve">
     <value>立即重启更新</value>
   </data>
+  <data name="CardChecklistKeyboardHelp" xml:space="preserve">
+    <value>Tab / Shift+Tab 切换清单项；上下键在行间移动，边界处切换清单项；Alt+上下键排序；Shift+F10 打开菜单切换完成状态。</value>
+  </data>
+  <data name="ToggleItemCompletionMenuItem.Text" xml:space="preserve">
+    <value>切换完成状态</value>
+  </data>
+  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter 换行；Ctrl+Enter 保存；Ctrl+Shift+Enter 保存并继续新增。</value></data>
+  <data name="TaskTimeMode" xml:space="preserve"><value>时间设置方式</value></data>
+  <data name="TaskMinutes" xml:space="preserve"><value>倒计时分钟数</value></data>
+  <data name="TaskTimeCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="TaskDueDate" xml:space="preserve"><value>到期日期</value></data>
+  <data name="TaskChangeTime" xml:space="preserve"><value>更改时间</value></data>
+  <data name="TaskSpecifyTime" xml:space="preserve"><value>指定时刻</value></data>
+  <data name="TaskDateRequired" xml:space="preserve"><value>请选择到期日期。</value></data>
+  <data name="TaskReminderTitle" xml:space="preserve"><value>事项到期</value></data>
+  <data name="TaskDueTime" xml:space="preserve"><value>到期时刻</value></data>
+  <data name="TaskSetTime" xml:space="preserve"><value>设置时间</value></data>
+  <data name="TaskMinutesInvalid" xml:space="preserve"><value>请输入 1–525600 之间的整数分钟数。</value></data>
+  <data name="TaskReminderMessage" xml:space="preserve"><value>已到期：{0}</value></data>
+  <data name="TaskSaveTime" xml:space="preserve"><value>保存时间</value></data>
+  <data name="TaskTimeInvalid" xml:space="preserve"><value>该时刻因夏令时调整不存在，请选择其他时刻。</value></data>
+  <data name="TaskText" xml:space="preserve"><value>事项内容</value></data>
+  <data name="TaskMinuteShortcut" xml:space="preserve"><value>{0} 分钟</value></data>
+  <data name="TaskDateTime" xml:space="preserve"><value>日期 / 时刻</value></data>
+  <data name="TaskStartCountdown" xml:space="preserve"><value>开始倒计时</value></data>
+  <data name="TaskClearTime" xml:space="preserve"><value>清除时间</value></data>
+  <data name="TaskTimeError" xml:space="preserve"><value>无法设置时间：</value></data>
+  <data name="TaskRestartCountdown" xml:space="preserve"><value>重新开始倒计时</value></data>
+  <data name="TaskDateOnlyHint" xml:space="preserve"><value>不指定时刻时，事项在选定日期结束时到期。</value></data>
+  <data name="TaskCountdown" xml:space="preserve"><value>倒计时</value></data>
+  <data name="TaskReminderHint" xml:space="preserve"><value>到期提醒一次。应用需保持运行，隐藏到托盘也能提醒。</value></data>
+  <data name="TaskArchiveView" xml:space="preserve"><value>归档列表</value></data>
+  <data name="TaskRestore" xml:space="preserve"><value>移回记事列表</value></data>
+  <data name="TaskView" xml:space="preserve"><value>事项视图</value></data>
+  <data name="TaskPreviewContent" xml:space="preserve"><value>预览显示内容</value></data>
+  <data name="TaskCurrentView" xml:space="preserve"><value>记事列表</value></data>
+  <data name="TaskNotesShort" xml:space="preserve"><value>记事</value></data>
+  <data name="TaskArchiveShort" xml:space="preserve"><value>归档</value></data>
+  <data name="TaskSwitchView" xml:space="preserve"><value>切换到{0}</value></data>
+  <data name="TaskPreviewTimed" xml:space="preserve"><value>仅有时间限制的记事</value></data>
+  <data name="TaskPreviewAll" xml:space="preserve"><value>全部记事</value></data>
+  <data name="TaskCompleteArchive" xml:space="preserve"><value>完成并归档</value></data>
+  <data name="TaskSaveContent" xml:space="preserve"><value>保存</value></data>
+  <data name="TaskMoreActions" xml:space="preserve"><value>更多操作</value></data>
+  <data name="GuideNewMemoTitle" xml:space="preserve"><value>随手记下来</value></data>
+  <data name="GuideNewMemoBody" xml:space="preserve"><value>点击加号新增记事，可以写便签或待办。编辑内容会自动保存。</value></data>
+  <data name="GuideArchiveTitle" xml:space="preserve"><value>记事与归档</value></data>
+  <data name="GuideArchiveBody" xml:space="preserve"><value>顶部两个选项可以直接切换。当前记事留在「记事」中；右键记事选择归档后，就能在「归档」中找到，也可以恢复。</value></data>
+  <data name="GuidePreviewTitle" xml:space="preserve"><value>紧凑预览</value></data>
+  <data name="GuidePreviewBody" xml:space="preserve"><value>点击预览按钮，让记事轻巧地留在桌面上。点击预览右上角的返回按钮即可继续编辑；也可以通过托盘菜单退出预览。</value></data>
+  <data name="GuideSkip" xml:space="preserve"><value>跳过介绍</value></data>
+  <data name="GuideNext" xml:space="preserve"><value>下一步</value></data>
+  <data name="GuideDone" xml:space="preserve"><value>开始使用</value></data>
+  <data name="GuideProgress" xml:space="preserve"><value>第 {0} / {1} 步 · 可在设置中重新查看</value></data>
+  <data name="ReplayFeatureGuideButton.Content" xml:space="preserve"><value>重新查看功能介绍</value></data>
 </root>

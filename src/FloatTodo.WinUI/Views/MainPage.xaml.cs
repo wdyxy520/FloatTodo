@@ -13,6 +13,7 @@ public sealed partial class MainPage : Page
     public MainPage()
     {
         InitializeComponent();
+        ReminderInfo.Closed += (_, _) => { if (_vm is not null) _vm.ReminderMessage = ""; };
         Animation.ControlTransitions.Attach(CardsList);
         DataContextChanged += (_, _) => Attach();
         Loaded += (_, _) => Attach();
@@ -22,7 +23,8 @@ public sealed partial class MainPage : Page
     {
         if (_vm is not null)
         {
-            _vm.Memos.CollectionChanged -= Memos_CollectionChanged;
+            _vm.VisibleMemos.CollectionChanged -= Memos_CollectionChanged;
+            _vm.PropertyChanged -= ViewModel_PropertyChanged;
             _vm = null;
             Bindings.Update();
         }
@@ -35,9 +37,15 @@ public sealed partial class MainPage : Page
         _vm = target;
         if (_vm is not null)
         {
-            _vm.Memos.CollectionChanged += Memos_CollectionChanged;
+            _vm.VisibleMemos.CollectionChanged += Memos_CollectionChanged;
+            _vm.PropertyChanged += ViewModel_PropertyChanged;
         }
         Bindings.Update();
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TodayViewModel.ReminderMessage)) ReminderInfo.IsOpen = !string.IsNullOrEmpty(_vm?.ReminderMessage);
     }
     private void Memos_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
@@ -112,10 +120,6 @@ public sealed partial class MainPage : Page
 
     private void CardLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is MemoCard card)
-        {
-            Animation.ControlTransitions.Attach(card);
-        }
     }
 
     private void CardUnloaded(object sender, RoutedEventArgs e)

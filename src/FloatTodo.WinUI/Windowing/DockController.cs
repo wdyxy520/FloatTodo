@@ -73,7 +73,7 @@ internal sealed class DockController : IDisposable
     public void SetSide(DockSide side) { _placement.Place(side); _session.SetSide(side); Save(); }
     private void CheckPointer()
     {
-        if (_window.IsPreviewMode || _hidden || Side == DockSide.None || !_window.Settings.Window.AutoHide || _window.ViewModel.IsEditing || _window.IsDialogOpen || _session.State == PanelState.Dragging || IsInteracting) { _outside = null; return; }
+        if (_window.IsPreviewMode || _window.IsFeatureGuideOpen || _hidden || Side == DockSide.None || !_window.Settings.Window.AutoHide || _window.ViewModel.IsEditing || _window.IsDialogOpen || _session.State == PanelState.Dragging || IsInteracting) { _outside = null; return; }
         NativeMethods.GetCursorPos(out var p);
         if (_placement.Bounds.Contains(new(p.X, p.Y))) { _waitForPointerEntry = false; }
         if (_placement.Bounds.Contains(new(p.X, p.Y)) || _edge.Contains(p.X, p.Y)) { if (!_explicitHide && _session.State == PanelState.Hiding) Show(); _outside = null; return; }

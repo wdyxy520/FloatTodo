@@ -13,9 +13,11 @@ public sealed class MemoSaveCoordinator
     public MemoSaveCoordinator(MemoService storage, TodayViewModel viewModel, DispatcherQueue dispatcher)
     {
         _storage = storage; _viewModel = viewModel;
+        _revision = storage.NeedsUpgrade ? 1 : 0;
         _timer = dispatcher.CreateTimer(); _timer.Interval = TimeSpan.FromMilliseconds(450); _timer.IsRepeating = false;
         _timer.Tick += async (_, _) => await FlushAsync();
         viewModel.SaveRequested += () => { _revision++; _timer.Stop(); _timer.Start(); };
+        if (_revision != 0) _timer.Start();
     }
     public async Task<bool> FlushAsync()
     {

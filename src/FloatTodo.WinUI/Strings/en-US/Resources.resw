@@ -168,7 +168,7 @@
     <value>Wallpapers</value>
   </data>
   <data name="PreviewTitleText.Text" xml:space="preserve">
-    <value>Memos (Preview)</value>
+    <value>Note preview</value>
   </data>
   <data name="PreviewCheckText.Text" xml:space="preserve">
     <value>Drag slider to see translucency</value>
@@ -244,13 +244,13 @@
 
   <!-- XAML x:Uid Keys (MemoCard) -->
   <data name="DeleteMemoMenuItem.Text" xml:space="preserve">
-    <value>Delete Memo</value>
+    <value>Delete task</value>
   </data>
   <data name="TitleEditor.PlaceholderText" xml:space="preserve">
     <value>Title</value>
   </data>
   <data name="BodyEditor.PlaceholderText" xml:space="preserve">
-    <value>Write something…</value>
+    <value>Write a task…</value>
   </data>
   <data name="MoveUpMenuItem.Text" xml:space="preserve">
     <value>Move Up</value>
@@ -261,10 +261,10 @@
   <data name="DeleteItemMenuItem.Text" xml:space="preserve">
     <value>Delete Item</value>
   </data>
-  <data name="AddItemButton.Content" xml:space="preserve">
-    <value>＋ Add Item</value>
+  <data name="AddItemLabel.Text" xml:space="preserve">
+    <value>Add Item</value>
   </data>
-  <data name="DoneButton.Content" xml:space="preserve">
+  <data name="DoneButtonLabel.Text" xml:space="preserve">
     <value>Done</value>
   </data>
 
@@ -366,10 +366,10 @@
     <value>Drag to reorder (Alt+Up/Down)</value>
   </data>
   <data name="CardDeleteMemo" xml:space="preserve">
-    <value>Delete Memo</value>
+    <value>Delete task</value>
   </data>
   <data name="CardDoneTooltip" xml:space="preserve">
-    <value>Done (Ctrl+Enter)</value>
+    <value>Save task (Ctrl+Enter)</value>
   </data>
   <data name="CardAddItemPlaceholder" xml:space="preserve">
     <value>Add an item…</value>
@@ -393,7 +393,7 @@
     <value>Unrecognized version format</value>
   </data>
   <data name="BtnAddMemo" xml:space="preserve">
-    <value>New Memo</value>
+    <value>New note</value>
   </data>
   <data name="BtnAddMemoOptions" xml:space="preserve">
     <value>More new memo options</value>
@@ -449,4 +449,59 @@
   <data name="UpdateRestartButton" xml:space="preserve">
     <value>Restart &amp; Update</value>
   </data>
+  <data name="CardChecklistKeyboardHelp" xml:space="preserve">
+    <value>Tab / Shift+Tab moves between items. Arrow keys move between lines and items at line boundaries. Alt+Up/Down reorders. Shift+F10 opens the menu to toggle completion.</value>
+  </data>
+  <data name="ToggleItemCompletionMenuItem.Text" xml:space="preserve">
+    <value>Toggle completion</value>
+  </data>
+  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter for a new line; Ctrl+Enter to save; Ctrl+Shift+Enter to save and add another task.</value></data>
+  <data name="TaskTimeMode" xml:space="preserve"><value>Time mode</value></data>
+  <data name="TaskMinutes" xml:space="preserve"><value>Countdown in minutes</value></data>
+  <data name="TaskTimeCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="TaskDueDate" xml:space="preserve"><value>Due date</value></data>
+  <data name="TaskChangeTime" xml:space="preserve"><value>Change time</value></data>
+  <data name="TaskSpecifyTime" xml:space="preserve"><value>Set a specific time</value></data>
+  <data name="TaskDateRequired" xml:space="preserve"><value>Choose a due date.</value></data>
+  <data name="TaskReminderTitle" xml:space="preserve"><value>Task due</value></data>
+  <data name="TaskDueTime" xml:space="preserve"><value>Due time</value></data>
+  <data name="TaskSetTime" xml:space="preserve"><value>Set time</value></data>
+  <data name="TaskMinutesInvalid" xml:space="preserve"><value>Enter a whole number of minutes between 1 and 525600.</value></data>
+  <data name="TaskReminderMessage" xml:space="preserve"><value>Due: {0}</value></data>
+  <data name="TaskSaveTime" xml:space="preserve"><value>Save time</value></data>
+  <data name="TaskTimeInvalid" xml:space="preserve"><value>This time does not exist due to daylight saving. Choose another time.</value></data>
+  <data name="TaskText" xml:space="preserve"><value>Task text</value></data>
+  <data name="TaskMinuteShortcut" xml:space="preserve"><value>{0} min</value></data>
+  <data name="TaskDateTime" xml:space="preserve"><value>Date / time</value></data>
+  <data name="TaskStartCountdown" xml:space="preserve"><value>Start countdown</value></data>
+  <data name="TaskClearTime" xml:space="preserve"><value>Clear time</value></data>
+  <data name="TaskTimeError" xml:space="preserve"><value>Could not set time: </value></data>
+  <data name="TaskRestartCountdown" xml:space="preserve"><value>Restart countdown</value></data>
+  <data name="TaskDateOnlyHint" xml:space="preserve"><value>Without a specific time, the task is due at the end of the selected day.</value></data>
+  <data name="TaskCountdown" xml:space="preserve"><value>Countdown</value></data>
+  <data name="TaskReminderHint" xml:space="preserve"><value>One reminder when due. Keep the app running; reminders also work while hidden in the tray.</value></data>
+  <data name="TaskArchiveView" xml:space="preserve"><value>Archive</value></data>
+  <data name="TaskRestore" xml:space="preserve"><value>Restore to notes</value></data>
+  <data name="TaskView" xml:space="preserve"><value>Item view</value></data>
+  <data name="TaskPreviewContent" xml:space="preserve"><value>Preview content</value></data>
+  <data name="TaskCurrentView" xml:space="preserve"><value>Notes</value></data>
+  <data name="TaskNotesShort" xml:space="preserve"><value>Notes</value></data>
+  <data name="TaskArchiveShort" xml:space="preserve"><value>Archive</value></data>
+  <data name="TaskSwitchView" xml:space="preserve"><value>Switch to {0}</value></data>
+  <data name="TaskPreviewTimed" xml:space="preserve"><value>Timed notes only</value></data>
+  <data name="TaskPreviewAll" xml:space="preserve"><value>All notes</value></data>
+  <data name="TaskCompleteArchive" xml:space="preserve"><value>Complete and archive</value></data>
+  <data name="TaskSaveContent" xml:space="preserve"><value>Save</value></data>
+  <data name="TaskMoreActions" xml:space="preserve"><value>More actions</value></data>
+  <data name="GuideNewMemoTitle" xml:space="preserve"><value>Write it down</value></data>
+  <data name="GuideNewMemoBody" xml:space="preserve"><value>Use the plus button to add a note or a to-do. Your edits are saved automatically.</value></data>
+  <data name="GuideArchiveTitle" xml:space="preserve"><value>Notes and archive</value></data>
+  <data name="GuideArchiveBody" xml:space="preserve"><value>Switch views using the two tabs above. Right-click a note to archive it. Find it in Archive whenever you want to restore it.</value></data>
+  <data name="GuidePreviewTitle" xml:space="preserve"><value>Compact preview</value></data>
+  <data name="GuidePreviewBody" xml:space="preserve"><value>Use the preview button to keep a compact view of your notes on the desktop. Use the return button at the top right to edit again, or leave preview from the tray menu.</value></data>
+  <data name="GuideSkip" xml:space="preserve"><value>Skip tour</value></data>
+  <data name="GuideNext" xml:space="preserve"><value>Next</value></data>
+  <data name="GuideDone" xml:space="preserve"><value>Get started</value></data>
+  <data name="GuideProgress" xml:space="preserve"><value>Step {0} of {1} · Replay from Settings</value></data>
+  <data name="ReplayFeatureGuideButton.Content" xml:space="preserve"><value>Show feature tour again</value></data>
 </root>

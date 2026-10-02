@@ -15,6 +15,18 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Today = today;
         Settings = settings;
+        settings.Appearance.PreviewContent = settings.Appearance.PreviewContent == PreviewContent.Timed ? PreviewContent.Timed : PreviewContent.All;
+        Today.PreviewContent = settings.Appearance.PreviewContent;
+    }
+    public PreviewContent PreviewContent
+    {
+        get => Settings.Appearance.PreviewContent;
+        set
+        {
+            if (PreviewContent == value) return;
+            Settings.Appearance.PreviewContent = Today.PreviewContent = value;
+            OnPropertyChanged(); SettingsChanged?.Invoke();
+        }
     }
 
     public AppTheme Theme

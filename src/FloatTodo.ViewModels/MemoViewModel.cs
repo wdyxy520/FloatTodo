@@ -1,266 +1,172 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FloatTodo.Core.Models;
+using FloatTodo.Core.Services;
 
 namespace FloatTodo.ViewModels;
 
 public enum MemoViewMode { Preview, Editing }
-public enum MemoType { Text, Checklist }
-
-public sealed partial class ChecklistItemViewModel : ObservableObject
-{
-    internal ChecklistItem Model { get; }
-    private readonly MemoViewModel _owner;
-    public Guid Id => Model.Id;
-    [ObservableProperty] private bool showsTopDivider;
-    public string Text
-    {
-        get => Model.Text;
-        set { if (value == Model.Text) return; Model.Text = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasText)); OnPropertyChanged(nameof(IsRowVisible)); _owner.Changed(); }
-    }
-    public bool HasText => !string.IsNullOrEmpty(Text);
-    public bool IsCompleted
-    {
-        get => Model.IsCompleted;
-        set
-        {
-            if (value == Model.IsCompleted) return;
-            Model.IsCompleted = value;
-            OnPropertyChanged();
-            _owner.ReorderItemOnCompletionChange(this);
-            _owner.Changed();
-        }
-    }
-    public bool IsEditing => _owner.IsEditing;
-    public bool IsReadOnly => !_owner.IsEditing;
-    public bool IsReordering => _owner.IsReordering;
-    public bool IsRowVisible => IsEditing || HasText;
-    internal void NotifyEditingChanged()
-    {
-        OnPropertyChanged(nameof(IsEditing));
-        OnPropertyChanged(nameof(IsReadOnly));
-        OnPropertyChanged(nameof(IsRowVisible));
-    }
-    internal void NotifyReorderingChanged() => OnPropertyChanged(nameof(IsReordering));
-    internal ChecklistItemViewModel(ChecklistItem model, MemoViewModel owner) { Model = model; _owner = owner; }
-    [RelayCommand] private void Remove() => _owner.RemoveItem(this);
-}
 
 public sealed partial class MemoViewModel : ObservableObject
 {
     private readonly Memo _model;
     private readonly Action _changed;
-    private readonly Action<MemoViewModel> _edit;
-    private readonly Action<MemoViewModel> _delete;
+    private readonly Action<MemoViewModel> _edit, _delete;
     internal bool IsNew { get; set; }
     public Guid Id => _model.Id;
-    public ObservableCollection<ChecklistItemViewModel> Items { get; } = [];
+    public int Order { get => _model.Order; internal set => _model.Order = value; }
     [ObservableProperty] private MemoViewMode viewMode;
-    [ObservableProperty] private bool showTitle;
-    [ObservableProperty] private bool isReordering;
+    [ObservableProperty] private string timeText = "";
+    [ObservableProperty] private string timeDescription = "";
+    [ObservableProperty] private bool isOverdue;
     public bool IsEditing => ViewMode == MemoViewMode.Editing;
-    public bool IsReadOnly => ViewMode != MemoViewMode.Editing;
-    public MemoType Type => _model.IsChecklist ? MemoType.Checklist : MemoType.Text;
-    public bool IsChecklist => Type == MemoType.Checklist;
-    public string ConvertHint => IsChecklist
-        ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Convert to Text" : "转为文本")
-        : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Convert to Checklist" : "转为清单");
-    public string Title { get => _model.Title; set { if (Title == value) return; _model.Title = value; OnPropertyChanged(); Changed(); } }
-    public string Text { get => _model.Text; set { if (Text == value) return; _model.Text = value; OnPropertyChanged(); Changed(); } }
-    public event Action<ChecklistItemViewModel?>? FocusRequested;
+    public bool IsReadOnly => !IsEditing;
+    public bool HasTime => _model.DueAt is not null || _model.DueDate is not null;
+    public DateTimeOffset? DueAt => _model.DueAt;
+    public DateOnly? DueDate => _model.DueDate;
+    public int? CountdownMinutes => _model.CountdownMinutes;
+    public bool ReminderSent => _model.ReminderSent;
+    public DateTimeOffset? Deadline => MemoSchedule.Deadline(_model);
+    public string Text
+    {
+        get => _model.Text;
+        set
+        {
+            // WinUI TextBox uses CR internally. Keep persisted multiline text
+            // stable instead of treating a binding's newline conversion as an edit.
+            value = value.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (Text == value) return;
+            _model.Text = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(EditorText));
+            ToggleArchiveCommand.NotifyCanExecuteChanged();
+            _changed();
+        }
+    }
+    // A two-way TextBox binding must round-trip CR unchanged. Binding the LF
+    // storage value back to the editor would replace its text and reset selection.
+    public string EditorText
+    {
+        get => Text.Replace("\r\n", "\r").Replace('\n', '\r');
+        set => Text = value;
+    }
+    public bool IsArchived => _model.IsArchived;
+    public void SetArchived(bool archived)
+    {
+        if (IsArchived == archived) return;
+        _model.IsArchived = archived;
+        // The legacy completion field remains in the file for older readers.
+        _model.IsCompleted = archived;
+        if (IsEditing) FinishEdit();
+        OnPropertyChanged(nameof(IsArchived));
+        RefreshTime(DateTimeOffset.UtcNow);
+        _changed();
+    }
+    private bool CanToggleArchive() => IsArchived || !string.IsNullOrWhiteSpace(Text);
+    [RelayCommand(CanExecute = nameof(CanToggleArchive))] private void ToggleArchive() => SetArchived(!IsArchived);
     public event Action? ReuseFeedbackRequested;
+    public event Action? NextTaskRequested;
+    public void RequestNextTask() => NextTaskRequested?.Invoke();
     public void TriggerReuseFeedback() => ReuseFeedbackRequested?.Invoke();
+    public bool IsEmptyNew => IsNew && string.IsNullOrWhiteSpace(Text);
+
     public MemoViewModel(Memo model, Action changed, Action<MemoViewModel> edit, Action<MemoViewModel> delete)
     {
         _model = model; _changed = changed; _edit = edit; _delete = delete;
-        ShowTitle = model.TitleVisible ?? !string.IsNullOrEmpty(Title);
-        ReloadItems();
+        _model.IsArchived = _model.IsCompleted = _model.IsArchived || _model.IsCompleted;
+        RefreshTime(DateTimeOffset.UtcNow);
     }
     partial void OnViewModeChanged(MemoViewMode value)
     {
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(IsReadOnly));
-        if (value != MemoViewMode.Editing) IsReordering = false;
-        foreach (var item in Items) item.NotifyEditingChanged();
-    }
-    partial void OnIsReorderingChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ReorderToggleLabel));
-        foreach (var item in Items) item.NotifyReorderingChanged();
-    }
-    internal void Changed() => _changed();
-    internal void ReorderItemOnCompletionChange(ChecklistItemViewModel item)
-    {
-        var currentIndex = Items.IndexOf(item);
-        if (currentIndex < 0) return;
-
-        int targetIndex = 0;
-        foreach (var other in Items)
-        {
-            if (other == item) continue;
-
-            if (!item.IsCompleted)
-            {
-                // 未完成项排在所有已完成项之前；未完成项之间按 Order 升序
-                if (!other.IsCompleted && other.Model.Order <= item.Model.Order)
-                {
-                    targetIndex++;
-                }
-                else
-                {
-                    break;
-                }
-            }
-            else
-            {
-                // 已完成项排在所有未完成项之后；已完成项之间按 Order 升序
-                if (!other.IsCompleted)
-                {
-                    targetIndex++;
-                }
-                else if (other.Model.Order <= item.Model.Order)
-                {
-                    targetIndex++;
-                }
-                else
-                {
-                    break;
-                }
-            }
-        }
-
-        if (currentIndex != targetIndex)
-        {
-            Items.Move(currentIndex, targetIndex);
-        }
-
-        UpdateDividers();
-    }
-
-    internal void SortItems()
-    {
-        var sorted = Items.OrderBy(i => i.IsCompleted).ThenBy(i => i.Model.Order).ToArray();
-        for (int n = 0; n < sorted.Length; n++)
-            if (Items[n] != sorted[n]) Items.Move(Items.IndexOf(sorted[n]), n);
-
-        UpdateDividers();
-    }
-
-    internal void UpdateDividers()
-    {
-        bool hasIncomplete = Items.Any(i => !i.IsCompleted);
-        bool firstCompletedFound = false;
-        foreach (var item in Items)
-        {
-            if (item.IsCompleted && !firstCompletedFound && hasIncomplete)
-            {
-                item.ShowsTopDivider = true;
-                firstCompletedFound = true;
-            }
-            else
-            {
-                item.ShowsTopDivider = false;
-            }
-        }
-    }
-    private void ReloadItems()
-    {
-        Items.Clear();
-        foreach (var item in _model.Items) Items.Add(new(item, this));
-        SortItems();
     }
     [RelayCommand] private void BeginEdit() => _edit(this);
-    public bool IsEmptyNew => IsNew && string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Text) && Items.All(i => string.IsNullOrWhiteSpace(i.Text));
-    [RelayCommand]
-    public void FinishEdit()
+    [RelayCommand] private void Delete() => _delete(this);
+    [RelayCommand] public void FinishEdit()
     {
-        IsReordering = false;
         ViewMode = MemoViewMode.Preview;
         if (IsEmptyNew) _delete(this);
-        else { IsNew = false; Changed(); }
+        else { IsNew = false; _changed(); }
     }
-    [RelayCommand] private void Delete() => _delete(this);
-    public string TitleToggleLabel => ShowTitle
-        ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Hide Title" : "隐藏标题")
-        : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Show Title" : "显示标题");
-    partial void OnShowTitleChanged(bool value) { _model.TitleVisible = value; OnPropertyChanged(nameof(TitleToggleLabel)); Changed(); }
-    [RelayCommand] private void AddTitle() { ShowTitle = !ShowTitle; _edit(this); }
-    public string ReorderToggleLabel => IsReordering
-        ? (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Done Reordering" : "完成排序")
-        : (System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "Reorder Items" : "调整顺序");
-    [RelayCommand] private void ToggleReorder() => IsReordering = !IsReordering;
-    [RelayCommand]
-    private void Convert()
+
+    public void SetCountdown(int minutes, DateTimeOffset now)
     {
-        IsReordering = false;
-        // Snapshot visible ordering, including completed items, before converting to text.
-        _model.Items = new(Items.Select(i => i.Model));
-        _model.Convert(); ReloadItems();
-        OnPropertyChanged(nameof(Text)); OnPropertyChanged(nameof(Type));
-        OnPropertyChanged(nameof(IsChecklist)); OnPropertyChanged(nameof(ConvertHint)); Changed();
+        if (minutes <= 0) throw new ArgumentOutOfRangeException(nameof(minutes));
+        var due = now.AddMinutes(minutes);
+        SetTime(due, null, minutes, now);
     }
-    [RelayCommand]
-    public void AddItem()
+    public void SetDeadline(DateTimeOffset instant, DateTimeOffset? now = null) => SetTime(instant, null, null, now ?? DateTimeOffset.UtcNow);
+    public void SetDate(DateOnly date, DateTimeOffset? now = null)
     {
-        var order = Items.Count == 0 ? 0 : Items.Max(i => i.Model.Order) + 1;
-        var item = new ChecklistItemViewModel(new() { Order = order }, this);
-        Items.Add(item); SortItems(); Changed(); FocusRequested?.Invoke(item);
+        if (date == DateOnly.MaxValue) throw new ArgumentOutOfRangeException(nameof(date));
+        SetTime(null, date, null, now ?? DateTimeOffset.UtcNow);
     }
-    public void SplitItem(ChecklistItemViewModel item, int selectionStart, int selectionLength)
+    public void ClearTime() => SetTime(null, null, null, DateTimeOffset.UtcNow);
+    private void SetTime(DateTimeOffset? due, DateOnly? date, int? minutes, DateTimeOffset now)
     {
-        var text = item.Text ?? "";
-        var start = Math.Clamp(selectionStart, 0, text.Length);
-        var end = Math.Clamp(start + selectionLength, start, text.Length);
-        var trailing = text[end..];
-        item.Text = text[..start];
-        foreach (var sibling in Items.Where(i => i.Model.Order > item.Model.Order)) sibling.Model.Order++;
-        var added = new ChecklistItemViewModel(new() { Text = trailing, Order = item.Model.Order + 1 }, this);
-        Items.Add(added); SortItems(); Changed(); FocusRequested?.Invoke(added);
+        _model.DueAt = due; _model.DueDate = date; _model.CountdownMinutes = minutes; _model.ReminderSent = false;
+        OnPropertyChanged(nameof(HasTime)); OnPropertyChanged(nameof(DueAt)); OnPropertyChanged(nameof(DueDate));
+        OnPropertyChanged(nameof(CountdownMinutes)); OnPropertyChanged(nameof(ReminderSent)); OnPropertyChanged(nameof(Deadline));
+        RefreshTime(now);
+        _changed();
     }
-    public void MoveItem(ChecklistItemViewModel item, int delta)
+
+    // Claim before dispatching a notification; persisted state prevents repeat
+    // reminders after hiding the panel, resuming from sleep, or restarting.
+    public bool TryTakeReminder(DateTimeOffset now)
     {
-        var index = Items.IndexOf(item);
-        var target = index + delta;
-        if (target < 0 || target >= Items.Count) return;
-        if (Items[target].IsCompleted != item.IsCompleted) return;
-        Items.Move(index, target);
-        for (int i = 0; i < Items.Count; i++) Items[i].Model.Order = i;
-        UpdateDividers();
-        Changed();
+        if (IsArchived || _model.ReminderSent || Deadline is not { } due || due > now || string.IsNullOrWhiteSpace(Text)) return false;
+        _model.ReminderSent = true;
+        OnPropertyChanged(nameof(ReminderSent));
+        _changed();
+        return true;
     }
-    public void MoveItemToIndex(ChecklistItemViewModel item, int targetIndex)
+
+    public void RefreshTime(DateTimeOffset now, TimeZoneInfo? zone = null)
     {
-        var index = Items.IndexOf(item);
-        if (index < 0 || targetIndex < 0 || targetIndex >= Items.Count || index == targetIndex) return;
-        if (Items[targetIndex].IsCompleted != item.IsCompleted) return;
-        Items.Move(index, targetIndex);
-        for (int i = 0; i < Items.Count; i++) Items[i].Model.Order = i;
-        UpdateDividers();
-        Changed();
+        zone ??= TimeZoneInfo.Local;
+        var english = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en";
+        var due = MemoSchedule.Deadline(_model, zone);
+        IsOverdue = !IsArchived && due is { } deadline && deadline <= now;
+        if (due is null) { TimeText = ""; TimeDescription = ""; return; }
+        TimeDescription = _model.DueDate is { } date
+            ? (english ? $"{date:yyyy-MM-dd} (end of day)" : $"{date:yyyy-MM-dd} 当天结束前")
+            : TimeZoneInfo.ConvertTime(due.Value, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture);
+        if (IsArchived) { TimeText = TimeDescription; return; }
+        var remaining = due.Value - now;
+        if (remaining <= TimeSpan.Zero)
+        {
+            TimeText = -remaining < TimeSpan.FromMinutes(1) ? (english ? "Due now" : "已到期")
+                : (english ? "Overdue by " : "已逾期 ") + Duration(-remaining, english, roundUp: false);
+            return;
+        }
+        if (_model.DueDate is { } day)
+        {
+            var days = day.DayNumber - DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime).DayNumber;
+            TimeText = days == 0 ? (english ? "Due today" : "今天到期")
+                : days == 1 ? (english ? "Due tomorrow" : "明天到期")
+                : (english ? $"{days} days left" : $"还有 {days} 天");
+        }
+        else TimeText = (english ? "Remaining: " : "还剩 ") + Duration(remaining, english);
     }
-    public void SyncOrderAfterReorder()
+
+    private static string Duration(TimeSpan span, bool english, bool roundUp = true)
     {
-        for (int i = 0; i < Items.Count; i++) Items[i].Model.Order = i;
-        UpdateDividers();
-        Changed();
+        if (span < TimeSpan.FromMinutes(1)) return english ? "less than 1 min" : "不足 1 分钟";
+        var minutes = (long)(roundUp ? Math.Ceiling(span.TotalMinutes) : Math.Floor(span.TotalMinutes));
+        var days = minutes / 1440;
+        var hours = minutes % 1440 / 60;
+        var rest = minutes % 60;
+        if (days > 0) return english ? $"{days}d {hours}h" : $"{days} 天 {hours} 小时";
+        if (hours > 0) return english ? $"{hours}h {rest}m" : $"{hours} 小时 {rest} 分钟";
+        return english ? $"{minutes} min" : $"{minutes} 分钟";
     }
-    public void RemoveItem(ChecklistItemViewModel item)
-    {
-        var index = Items.IndexOf(item);
-        if (index < 0) return;
-        Items.Remove(item); Changed();
-        FocusRequested?.Invoke(Items.Count == 0 ? null : Items[Math.Clamp(index - 1, 0, Items.Count - 1)]);
-    }
+
     public Memo Snapshot() => new()
     {
-        Id = Id,
-        CreatedAt = _model.CreatedAt,
-        Title = Title,
-        TitleVisible = ShowTitle,
-        Text = Text,
-        IsChecklist = IsChecklist,
-        Items = new(Items.Select(i => new ChecklistItem { Id = i.Id, Order = i.Model.Order, Text = i.Text, IsCompleted = i.IsCompleted }))
+        Id = Id, CreatedAt = _model.CreatedAt, Order = Order, Text = Text, IsCompleted = IsArchived, IsArchived = IsArchived,
+        DueAt = DueAt, DueDate = DueDate, CountdownMinutes = CountdownMinutes, ReminderSent = ReminderSent
     };
 }
-

@@ -10,5 +10,6 @@ public sealed partial class CompactMemoCard : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Bindings.Update();
+        Loaded += (_, _) => Bindings.Update();
     }
 }
