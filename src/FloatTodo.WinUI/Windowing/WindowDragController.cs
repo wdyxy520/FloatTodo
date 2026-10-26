@@ -23,6 +23,7 @@ internal sealed class WindowDragController : IDisposable
     private bool _dragging;
     private PixelPoint? _lastCursor;
     private double _dragDpi;
+    private Windows.Graphics.RectInt32? _lastMoveRect;
 
     public bool IsInteracting => _pointer is not null || _dragging;
 
@@ -48,8 +49,14 @@ internal sealed class WindowDragController : IDisposable
         var point = e.GetCurrentPoint(_window.PanelRoot).Position;
         var root = _window.PanelRoot;
         var border = PanelSurface.ResizeHandleThickness;
-        _edges = (point.X < border ? 1 : point.X > root.ActualWidth - border ? 2 : 0)
-            | (point.Y < border ? 4 : point.Y > root.ActualHeight - border ? 8 : 0);
+        var side = _dock.Side;
+        var canLeft = side != DockSide.Left;
+        var canRight = side != DockSide.Right;
+        var canTop = side != DockSide.Top;
+
+        _edges = ((canLeft && point.X < border) ? 1 : (canRight && point.X > root.ActualWidth - border) ? 2 : 0)
+            | ((canTop && point.Y < border) ? 4 : point.Y > root.ActualHeight - border ? 8 : 0);
+
         var handle = _window.CurrentDragHandle;
         var title = handle.TransformToVisual(root).TransformPoint(new(0, 0));
         var inTitle = point.X >= title.X && point.X < title.X + handle.ActualWidth
@@ -109,7 +116,17 @@ internal sealed class WindowDragController : IDisposable
         if ((_edges & 4) != 0 && Math.Abs(top - work.Top) <= snapPx) top = work.Top;
         if ((_edges & 8) != 0 && Math.Abs(bottom - work.Bottom) <= snapPx) bottom = work.Bottom;
 
-        _window.AppWindow.MoveAndResize(new(left, top, right - left, bottom - top));
+        // 若当前处于停靠状态，强制锁死贴壁端点，避免由于轻微抖动造成贴边脱离
+        if (_side == DockSide.Right) right = _original.Right;
+        else if (_side == DockSide.Left) left = _original.Left;
+        else if (_side == DockSide.Top) top = _original.Top;
+
+        var newRect = new Windows.Graphics.RectInt32(left, top, right - left, bottom - top);
+        if (_lastMoveRect != newRect)
+        {
+            _lastMoveRect = newRect;
+            _window.AppWindow.MoveAndResize(newRect);
+        }
     }
 
     private void Released(object sender, PointerRoutedEventArgs e) => Finish(false);
@@ -119,6 +136,7 @@ internal sealed class WindowDragController : IDisposable
     {
         if (_pointer is null) return;
         _pointer = null;
+        _lastMoveRect = null;
         _window.PanelRoot.IsCursorLocked = false;
         _placement.EndPointerDrag();
         if (_dragging)
@@ -167,6 +185,3 @@ internal sealed class WindowDragController : IDisposable
         _window.PanelRoot.RemoveHandler(UIElement.PointerMovedEvent, _moved);
     }
 }
-
-
-

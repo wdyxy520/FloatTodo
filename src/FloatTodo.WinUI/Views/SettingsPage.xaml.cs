@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using FloatTodo.Core.Models;
 using FloatTodo.ViewModels;
 using FloatTodo.WinUI.Shell;
@@ -50,6 +50,7 @@ public sealed partial class SettingsPage : Page
 
         ThemeComboBox.SelectionChanged += OnThemeChanged;
         MaterialComboBox.SelectionChanged += OnMaterialChanged;
+        FontSizeSlider.ValueChanged += OnFontSizeValueChanged;
         PreviewOpacitySlider.ValueChanged += OnOpacityValueChanged;
         TopmostSwitch.Toggled += OnTopmostToggled;
         AutoHideSwitch.Toggled += OnAutoHideToggled;
@@ -68,6 +69,8 @@ public sealed partial class SettingsPage : Page
         VersionText.Text = $"FloatTodo v{UpdateService.GetCurrentVersionString()}";
         CheckUpdateButton.Click += OnCheckUpdateClicked;
         ReplayFeatureGuideButton.Click += (_, _) => FeatureGuideRequested?.Invoke();
+        ExitAppButton.Content = Loc.Get("BtnExit");
+        ExitAppButton.Click += (_, _) => App.CurrentWindow?.RequestExit();
     }
 
     public void Initialize(MainViewModel main)
@@ -84,6 +87,9 @@ public sealed partial class SettingsPage : Page
         {
             ThemeComboBox.SelectedIndex = Math.Clamp((int)_main.Theme, 0, 2);
             MaterialComboBox.SelectedIndex = Math.Clamp((int)_main.Backdrop, 0, 3);
+            var fontSizeVal = Math.Clamp(_main.FontSize, 11, 20);
+            FontSizeSlider.Value = fontSizeVal;
+            FontSizeValueText.Text = FormatFontSizeText(fontSizeVal);
             PreviewContentSelector.SelectedIndex = _main.PreviewContent == PreviewContent.Timed ? 1 : 0;
 
             var opacityVal = Math.Clamp(_main.PreviewOpacity * 100, 40, 100);
@@ -223,6 +229,56 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private void OnFontSizeValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        var val = e.NewValue;
+        FontSizeValueText.Text = FormatFontSizeText(val);
+
+        if (_isInitializing || _main == null) return;
+        _main.FontSize = val;
+    }
+
+    private static string FormatFontSizeText(double val)
+    {
+        int intVal = (int)Math.Round(val);
+        return intVal == 14 ? $"{intVal} px (默认)" : $"{intVal} px";
+    }
+
+    private void ApplyFontSizeRowLayout(bool wide)
+    {
+        if (wide)
+        {
+            Grid.SetRow(FontSizeTitle, 0);
+            FontSizeTitle.Margin = new Thickness(0);
+
+            Grid.SetRow(FontSizeSlider, 0);
+            Grid.SetColumn(FontSizeSlider, 1);
+            Grid.SetColumnSpan(FontSizeSlider, 1);
+            FontSizeSlider.Width = 110;
+            FontSizeSlider.Margin = new Thickness(8, 0, 8, 0);
+            FontSizeSlider.HorizontalAlignment = HorizontalAlignment.Right;
+
+            Grid.SetRow(FontSizeValueText, 0);
+            Grid.SetColumn(FontSizeValueText, 2);
+            Grid.SetColumnSpan(FontSizeValueText, 1);
+        }
+        else
+        {
+            Grid.SetRow(FontSizeTitle, 0);
+            FontSizeTitle.Margin = new Thickness(0);
+
+            Grid.SetRow(FontSizeValueText, 0);
+            Grid.SetColumn(FontSizeValueText, 2);
+            Grid.SetColumnSpan(FontSizeValueText, 1);
+
+            Grid.SetRow(FontSizeSlider, 1);
+            Grid.SetColumn(FontSizeSlider, 0);
+            Grid.SetColumnSpan(FontSizeSlider, 3);
+            FontSizeSlider.Width = double.NaN;
+            FontSizeSlider.Margin = new Thickness(0, 2, 0, 0);
+            FontSizeSlider.HorizontalAlignment = HorizontalAlignment.Stretch;
+        }
+    }
     private void OnOpacityValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         OpacityPercentText.Text = $"{(int)e.NewValue}%";
@@ -326,7 +382,7 @@ public sealed partial class SettingsPage : Page
     {
         if (width <= 0) return;
 
-        // 1. 控制区外层分栏调度（单列 / 双列 / 三列）
+        // 1. 控制区外层分栏调度（单列 / 双列 / 三列�?
         int targetColMode = width >= WideThreshold3Col ? 3 : (width >= WideThreshold2Col ? 2 : 1);
         if (targetColMode != _currentColMode)
         {
@@ -334,7 +390,7 @@ public sealed partial class SettingsPage : Page
             ApplyColumnMode(targetColMode);
         }
 
-        // 2. 卡片内部设置项调度（基于卡片可用宽度做左右排布或上下堆叠）
+        // 2. 卡片内部设置项调度（基于卡片可用宽度做左右排布或上下堆叠�?
         double cardWidth = targetColMode switch
         {
             3 => (width - 24 - 32) / 3.0,
@@ -377,7 +433,7 @@ public sealed partial class SettingsPage : Page
                 Grid.SetColumnSpan(FooterSection, 3);
                 break;
 
-            case 2: // 双列：左侧外观与行为，右侧桌面预览
+            case 2: // 双列：左侧外观与行为，右侧桌面预�?
                 ContentGrid.ColumnDefinitions.Add(_col0);
                 ContentGrid.ColumnDefinitions.Add(_col1);
 
@@ -398,7 +454,7 @@ public sealed partial class SettingsPage : Page
                 Grid.SetColumnSpan(FooterSection, 2);
                 break;
 
-            default: // 1: 单列垂直流
+            default: // 1: 单列垂直�?
                 ContentGrid.ColumnDefinitions.Add(_col0);
 
                 Grid.SetRow(CardAppearance, 0);
@@ -427,17 +483,19 @@ public sealed partial class SettingsPage : Page
 
         // 2. 背景材质
         SetRowLayout(MaterialTitle, MaterialComboBox, wide, controlWidth: 140);
+        ApplyFontSizeRowLayout(wide);
 
         // 3. 保持置顶
         SetRowLayout(TopmostTitle, TopmostSwitch, wide);
 
-        // 4. 贴边后自动收起
+        // 4. 贴边后自动收�?
         SetRowLayout(AutoHideTitle, AutoHideSwitch, wide);
 
-        // 5. 开机启动
+        // 5. 开机启�?
         SetRowLayout(StartupTitle, StartupSwitch, wide);
+        SetRowLayout(HotkeyLabelPanel, HotkeyBadge, wide);
 
-        // 5.1 自动检查更新
+        // 5.1 自动检查更�?
         SetRowLayout(AutoCheckUpdateTitle, AutoCheckUpdateSwitch, wide);
 
         // 5.2 自动下载更新
@@ -449,7 +507,7 @@ public sealed partial class SettingsPage : Page
         // 5.4 语言设置
         SetRowLayout(LanguageLabelPanel, LanguageComboBox, wide, controlWidth: 160);
 
-        // 6. 桌面预览不透明度
+        // 6. 桌面预览不透明�?
         ApplyOpacityRowLayout(wide);
 
         // 7. 试看实际桌面效果
@@ -556,7 +614,7 @@ public sealed partial class SettingsPage : Page
         }
         else
         {
-            // 上下排布：第一行按钮撑满整行，第二行提示文字
+            // 上下排布：第一行按钮撑满整行，第二行提示文�?
             Grid.SetRow(PeekPreviewButton, 0);
             Grid.SetColumn(PeekPreviewButton, 0);
             Grid.SetColumnSpan(PeekPreviewButton, 2);

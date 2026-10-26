@@ -5,12 +5,12 @@
     <Border Padding="10,7" CornerRadius="8" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
             <StackPanel Spacing="3">
-                <TextBlock x:Name="TaskText" Text="{x:Bind ViewModel.Text, Mode=OneWay}" FontSize="14" TextWrapping="Wrap" />
+                <TextBlock x:Name="TaskText" Text="{x:Bind ViewModel.Text, Mode=OneWay}" FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" TextWrapping="Wrap" />
                 <Grid Visibility="{x:Bind ViewModel.HasTime, Mode=OneWay, Converter={StaticResource Visible}}">
-                    <TextBlock x:Name="TimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock x:Name="TimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
-                    <TextBlock x:Name="OverdueTimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock x:Name="OverdueTimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                                Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}}" />
                 </Grid>

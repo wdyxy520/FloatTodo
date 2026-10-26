@@ -11,7 +11,7 @@ public enum MemoViewMode { Preview, Editing }
 public sealed partial class MemoViewModel : ObservableObject
 {
     private readonly Memo _model;
-    private readonly Action _changed;
+    private readonly Action _contentChanged, _structureChanged;
     private readonly Action<MemoViewModel> _edit, _delete;
     internal bool IsNew { get; set; }
     public Guid Id => _model.Id;
@@ -20,6 +20,11 @@ public sealed partial class MemoViewModel : ObservableObject
     [ObservableProperty] private string timeText = "";
     [ObservableProperty] private string timeDescription = "";
     [ObservableProperty] private bool isOverdue;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TimeFontSize))]
+    private double bodyFontSize = 14;
+
+    public double TimeFontSize => Math.Max(10, BodyFontSize - 2);
     public bool IsEditing => ViewMode == MemoViewMode.Editing;
     public bool IsReadOnly => !IsEditing;
     public bool HasTime => _model.DueAt is not null || _model.DueDate is not null;
@@ -41,7 +46,7 @@ public sealed partial class MemoViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(EditorText));
             ToggleArchiveCommand.NotifyCanExecuteChanged();
-            _changed();
+            _contentChanged();
         }
     }
     // A two-way TextBox binding must round-trip CR unchanged. Binding the LF
@@ -61,7 +66,7 @@ public sealed partial class MemoViewModel : ObservableObject
         if (IsEditing) FinishEdit();
         OnPropertyChanged(nameof(IsArchived));
         RefreshTime(DateTimeOffset.UtcNow);
-        _changed();
+        _structureChanged();
     }
     private bool CanToggleArchive() => IsArchived || !string.IsNullOrWhiteSpace(Text);
     [RelayCommand(CanExecute = nameof(CanToggleArchive))] private void ToggleArchive() => SetArchived(!IsArchived);
@@ -71,12 +76,16 @@ public sealed partial class MemoViewModel : ObservableObject
     public void TriggerReuseFeedback() => ReuseFeedbackRequested?.Invoke();
     public bool IsEmptyNew => IsNew && string.IsNullOrWhiteSpace(Text);
 
-    public MemoViewModel(Memo model, Action changed, Action<MemoViewModel> edit, Action<MemoViewModel> delete)
+    public MemoViewModel(Memo model, Action contentChanged, Action structureChanged, Action<MemoViewModel> edit, Action<MemoViewModel> delete)
     {
-        _model = model; _changed = changed; _edit = edit; _delete = delete;
+        _model = model; _contentChanged = contentChanged; _structureChanged = structureChanged; _edit = edit; _delete = delete;
         _model.IsArchived = _model.IsCompleted = _model.IsArchived || _model.IsCompleted;
         RefreshTime(DateTimeOffset.UtcNow);
     }
+
+    public MemoViewModel(Memo model, Action changed, Action<MemoViewModel> edit, Action<MemoViewModel> delete)
+        : this(model, changed, changed, edit, delete) { }
+
     partial void OnViewModeChanged(MemoViewMode value)
     {
         OnPropertyChanged(nameof(IsEditing));
@@ -88,7 +97,7 @@ public sealed partial class MemoViewModel : ObservableObject
     {
         ViewMode = MemoViewMode.Preview;
         if (IsEmptyNew) _delete(this);
-        else { IsNew = false; _changed(); }
+        else { IsNew = false; _structureChanged(); }
     }
 
     public void SetCountdown(int minutes, DateTimeOffset now)
@@ -110,7 +119,7 @@ public sealed partial class MemoViewModel : ObservableObject
         OnPropertyChanged(nameof(HasTime)); OnPropertyChanged(nameof(DueAt)); OnPropertyChanged(nameof(DueDate));
         OnPropertyChanged(nameof(CountdownMinutes)); OnPropertyChanged(nameof(ReminderSent)); OnPropertyChanged(nameof(Deadline));
         RefreshTime(now);
-        _changed();
+        _structureChanged();
     }
 
     // Claim before dispatching a notification; persisted state prevents repeat
@@ -120,7 +129,7 @@ public sealed partial class MemoViewModel : ObservableObject
         if (IsArchived || _model.ReminderSent || Deadline is not { } due || due > now || string.IsNullOrWhiteSpace(Text)) return false;
         _model.ReminderSent = true;
         OnPropertyChanged(nameof(ReminderSent));
-        _changed();
+        _contentChanged();
         return true;
     }
 

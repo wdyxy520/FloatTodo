@@ -278,6 +278,12 @@
   <data name="BtnSettings" xml:space="preserve">
     <value>设置</value>
   </data>
+  <data name="BtnHide" xml:space="preserve">
+    <value>收起面板</value>
+  </data>
+  <data name="TaskCopyContent" xml:space="preserve">
+    <value>复制正文</value>
+  </data>
   <data name="BtnExit" xml:space="preserve">
     <value>退出 FloatTodo</value>
   </data>
@@ -504,4 +510,13 @@
   <data name="GuideDone" xml:space="preserve"><value>开始使用</value></data>
   <data name="GuideProgress" xml:space="preserve"><value>第 {0} / {1} 步 · 可在设置中重新查看</value></data>
   <data name="ReplayFeatureGuideButton.Content" xml:space="preserve"><value>重新查看功能介绍</value></data>
+  <data name="EmptyNotes" xml:space="preserve"><value>暂无便签，点击右上角 + 或双击空白处新建</value></data>
+  <data name="EmptyArchive" xml:space="preserve"><value>暂无已归档便签</value></data>
+  <data name="BtnClearArchive" xml:space="preserve"><value>清空归档</value></data>
+  <data name="ClearArchiveConfirmTitle" xml:space="preserve"><value>清空归档列表</value></data>
+  <data name="ClearArchiveConfirmMessage" xml:space="preserve"><value>确定要清空所有已归档的便签吗？此操作不可撤销。</value></data>
+  <data name="BtnClear" xml:space="preserve"><value>清空</value></data>
+  <data name="BtnCancel" xml:space="preserve"><value>取消</value></data>
+  <data name="HotkeyTitle.Text" xml:space="preserve"><value>唤醒与新建快捷键</value></data>
+  <data name="HotkeyDesc.Text" xml:space="preserve"><value>全局唤出主面板并新建便签</value></data>
 </root>

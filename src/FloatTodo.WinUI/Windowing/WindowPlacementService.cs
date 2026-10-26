@@ -7,18 +7,33 @@ namespace FloatTodo.WinUI.Windowing;
 
 internal sealed class MonitorService
 {
+    private readonly NativeMethods.MonitorEnumProc _enumProc;
+    private List<MonitorDescriptor>? _currentList;
+
+    public MonitorService()
+    {
+        _enumProc = (nint monitor, nint dc, ref NativeMethods.Rect rect, nint data) =>
+        {
+            _currentList?.Add(Read(monitor));
+            return true;
+        };
+    }
+
     public MonitorDescriptor ForWindow(nint hwnd) => Read(NativeMethods.MonitorFromWindow(hwnd, 2));
 
     public IReadOnlyList<MonitorDescriptor> All()
     {
-        var monitors = new List<MonitorDescriptor>();
-        NativeMethods.MonitorEnumProc callback = (nint monitor, nint dc, ref NativeMethods.Rect rect, nint data) =>
+        var monitors = new List<MonitorDescriptor>(4);
+        _currentList = monitors;
+        try
         {
-            monitors.Add(Read(monitor));
-            return true;
-        };
-        NativeMethods.EnumDisplayMonitors(0, 0, callback, 0);
-        return monitors;
+            NativeMethods.EnumDisplayMonitors(0, 0, _enumProc, 0);
+            return monitors;
+        }
+        finally
+        {
+            _currentList = null;
+        }
     }
 
     private static MonitorDescriptor Read(nint handle)
@@ -108,7 +123,22 @@ internal sealed class WindowPlacementService(MainWindow window, nint hwnd)
     {
         get { NativeMethods.GetWindowRect(hwnd, out var r); return new(r.Left, r.Top, r.Right, r.Bottom); }
     }
-    public MonitorDescriptor Monitor => _monitors.ForWindow(hwnd);
+
+    public MonitorDescriptor Monitor
+    {
+        get
+        {
+            if (_dragMonitors is { Count: > 0 } list)
+            {
+                var h = NativeMethods.MonitorFromWindow(hwnd, 2);
+                foreach (var m in list)
+                {
+                    if (m.Handle == h) return m;
+                }
+            }
+            return _monitors.ForWindow(hwnd);
+        }
+    }
 
     public DockSide MoveDuringDrag(PixelPoint cursor, PixelPoint anchor, DockSide currentSide, int width, int height)
     {
@@ -184,4 +214,3 @@ internal sealed class WindowPlacementService(MainWindow window, nint hwnd)
         settings.DockSide = side;
     }
 }
-

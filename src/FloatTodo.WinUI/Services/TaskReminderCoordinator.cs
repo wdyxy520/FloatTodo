@@ -16,7 +16,7 @@ internal sealed class TaskReminderCoordinator : IDisposable
         _timer = dispatcher.CreateTimer();
         _timer.IsRepeating = false;
         _timer.Tick += (_, _) => Refresh();
-        _tasks.SaveRequested += Refresh;
+        _tasks.ScheduleRefreshRequested += Refresh;
         dispatcher.TryEnqueue(Refresh);
     }
 
@@ -48,6 +48,6 @@ internal sealed class TaskReminderCoordinator : IDisposable
     {
         _disposed = true;
         _timer.Stop();
-        _tasks.SaveRequested -= Refresh;
+        _tasks.ScheduleRefreshRequested -= Refresh;
     }
 }

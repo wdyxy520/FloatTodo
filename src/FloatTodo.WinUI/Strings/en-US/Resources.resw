@@ -278,6 +278,12 @@
   <data name="BtnSettings" xml:space="preserve">
     <value>Settings</value>
   </data>
+  <data name="BtnHide" xml:space="preserve">
+    <value>Hide panel</value>
+  </data>
+  <data name="TaskCopyContent" xml:space="preserve">
+    <value>Copy text</value>
+  </data>
   <data name="BtnExit" xml:space="preserve">
     <value>Exit FloatTodo</value>
   </data>
@@ -504,4 +510,13 @@
   <data name="GuideDone" xml:space="preserve"><value>Get started</value></data>
   <data name="GuideProgress" xml:space="preserve"><value>Step {0} of {1} · Replay from Settings</value></data>
   <data name="ReplayFeatureGuideButton.Content" xml:space="preserve"><value>Show feature tour again</value></data>
+  <data name="EmptyNotes" xml:space="preserve"><value>No notes yet. Click + or double-click to create one</value></data>
+  <data name="EmptyArchive" xml:space="preserve"><value>No archived notes</value></data>
+  <data name="BtnClearArchive" xml:space="preserve"><value>Clear archive</value></data>
+  <data name="ClearArchiveConfirmTitle" xml:space="preserve"><value>Clear Archive</value></data>
+  <data name="ClearArchiveConfirmMessage" xml:space="preserve"><value>Are you sure you want to delete all archived notes? This action cannot be undone.</value></data>
+  <data name="BtnClear" xml:space="preserve"><value>Clear</value></data>
+  <data name="BtnCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="HotkeyTitle.Text" xml:space="preserve"><value>Wake &amp; New Note Hotkey</value></data>
+  <data name="HotkeyDesc.Text" xml:space="preserve"><value>Bring FloatTodo to front and create a note</value></data>
 </root>

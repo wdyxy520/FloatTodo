@@ -21,8 +21,4 @@
     <ProjectReference Include="..\..\src\FloatTodo.ViewModels\FloatTodo.ViewModels.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="..\..\src\FloatTodo.WinUI\Views\ChecklistNavigation.cs" Link="ChecklistNavigation.cs" />
-  </ItemGroup>
-
 </Project>

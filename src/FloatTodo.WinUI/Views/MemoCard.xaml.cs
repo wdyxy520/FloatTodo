@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.ComponentModel;
 using FloatTodo.ViewModels;
 using Microsoft.UI.Xaml.Input;
@@ -25,9 +26,13 @@ public sealed partial class MemoCard : UserControl
     private MemoViewModel? _vm;
     private readonly Animation.EditAreaTransition _editTransition;
     private readonly RectangleGeometry _actionsClip = new();
-    private MainViewModel? _moreFlyoutMain;
+    private MainViewModel? _moreFlyoutMain, _cardFlyoutMain;
+    private bool _focusToEndOnEdit = true;
     private bool _composing;
     private bool _pointerOver, _focusWithin;
+    private bool _hyperlinkClicked;
+    [GeneratedRegex(@"https?://[^\s\u4e00-\u9fa5\r\n]+", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlRegex();
 
     public MemoCard()
     {
@@ -36,7 +41,7 @@ public sealed partial class MemoCard : UserControl
         EditorActions.Clip = _actionsClip;
         EditorActions.SizeChanged += (_, e) => _actionsClip.Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height);
         Loaded += (_, _) => Attach();
-        Unloaded += (_, _) => { MoreFlyout.Hide(); _pointerOver = _focusWithin = false; _editTransition.Stop(); Detach(); };
+        Unloaded += (_, _) => { CardFlyout.Hide(); MoreFlyout.Hide(); _pointerOver = _focusWithin = false; _editTransition.Stop(); Detach(); };
         DataContextChanged += (_, _) => Attach();
         AddHandler(TappedEvent, new TappedEventHandler(OnCardTapped), true);
         BodyEditor.TextCompositionStarted += (_, _) => _composing = true;
@@ -82,6 +87,7 @@ public sealed partial class MemoCard : UserControl
     private void Refresh()
     {
         if (_vm is null) return;
+        UpdateDisplayText(_vm.Text);
         Editor.IsTabStop = !_vm.IsEditing;
         _editTransition.SetExpanded(_vm.IsEditing);
         var archiveLabel = Loc.Get(_vm.IsArchived ? "TaskRestore" : "TaskCompleteArchive");
@@ -102,16 +108,20 @@ public sealed partial class MemoCard : UserControl
         SetTimeMenuItem.Text = label;
         ToolTipService.SetToolTip(TimeButton, label);
         TimeButton.IsEnabled = SetTimeMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_vm.Text);
+        CopyMenuItem.Text = Loc.Get("TaskCopyContent");
+        CopyMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_vm.Text);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TimeButton, label);
     }
     private void QueueFocus()
     {
         var target = _vm;
+        var focusToEnd = _focusToEndOnEdit;
+        _focusToEndOnEdit = true;
         DispatcherQueue.TryEnqueue(() =>
         {
             if (!IsLoaded || _vm != target || target?.IsEditing != true) return;
             BodyEditor.Focus(FocusState.Programmatic);
-            BodyEditor.Select(BodyEditor.Text.Length, 0);
+            if (focusToEnd) BodyEditor.Select(BodyEditor.Text.Length, 0);
         });
     }
     private void OnReuseFeedback()
@@ -127,8 +137,15 @@ public sealed partial class MemoCard : UserControl
     private void OnCardTapped(object sender, TappedRoutedEventArgs e)
     {
         if (_vm?.IsEditing != false) return;
+        if (_hyperlinkClicked)
+        {
+            _hyperlinkClicked = false;
+            e.Handled = true;
+            return;
+        }
         for (var node = e.OriginalSource as DependencyObject; node is not null && node != this; node = VisualTreeHelper.GetParent(node))
             if (node is ButtonBase) return;
+        _focusToEndOnEdit = false;
         _vm.BeginEditCommand.Execute(null);
         e.Handled = true;
     }
@@ -136,6 +153,7 @@ public sealed partial class MemoCard : UserControl
     {
         if (ReferenceEquals(e.OriginalSource, Editor) && _vm?.IsEditing == false && e.Key is VirtualKey.Enter or VirtualKey.Space)
         {
+            _focusToEndOnEdit = true;
             _vm.BeginEditCommand.Execute(null);
             e.Handled = true;
         }
@@ -171,6 +189,73 @@ public sealed partial class MemoCard : UserControl
             RefreshArchiveAction();
         });
     }
+    private void UpdateDisplayText(string text)
+    {
+        DisplayText.Inlines.Clear();
+        if (string.IsNullOrEmpty(text))
+        {
+            DisplayText.Text = "";
+            return;
+        }
+
+        var matches = UrlRegex().Matches(text);
+        if (matches.Count == 0)
+        {
+            DisplayText.Text = text;
+            return;
+        }
+
+        DisplayText.Text = "";
+        int lastIndex = 0;
+        foreach (Match match in matches)
+        {
+            if (match.Index > lastIndex)
+            {
+                DisplayText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run 
+                { 
+                    Text = text[lastIndex..match.Index] 
+                });
+            }
+
+            var rawUrl = match.Value;
+            var trimmedUrl = rawUrl.TrimEnd('.', ',', ';', '!', '?', ')', ']', '}', '>', '。', '，', '！', '？', '）', '】');
+            var trailing = rawUrl[trimmedUrl.Length..];
+
+            if (Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri) && 
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                var hyperlink = new Microsoft.UI.Xaml.Documents.Hyperlink();
+                hyperlink.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = trimmedUrl });
+                hyperlink.Click += async (_, _) =>
+                {
+                    _hyperlinkClicked = true;
+                    await Windows.System.Launcher.LaunchUriAsync(uri);
+                    DispatcherQueue.TryEnqueue(() => _hyperlinkClicked = false);
+                };
+                DisplayText.Inlines.Add(hyperlink);
+            }
+            else
+            {
+                DisplayText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = trimmedUrl });
+            }
+
+            if (!string.IsNullOrEmpty(trailing))
+            {
+                DisplayText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = trailing });
+            }
+
+            lastIndex = match.Index + match.Length;
+        }
+
+        if (lastIndex < text.Length)
+        {
+            DisplayText.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run 
+            { 
+                Text = text[lastIndex..] 
+            });
+        }
+    }
+
     private void RefreshArchiveAction()
     {
         if (ArchiveButton is null) return;
@@ -180,7 +265,31 @@ public sealed partial class MemoCard : UserControl
         ArchiveButton.Opacity = visible ? 1 : 0;
         ArchiveButton.IsHitTestVisible = visible;
     }
-    private void OnCardFlyoutOpened(object? sender, object e) => Interop.NativeMethods.ResetCursor();
+    private void OnCardFlyoutOpening(object? sender, object e)
+    {
+        Interop.NativeMethods.ResetCursor();
+        if (App.CurrentWindow?.Main is { IsDialogOpen: false } main)
+        {
+            _cardFlyoutMain = main;
+            main.IsDialogOpen = true;
+        }
+    }
+    private void OnCardFlyoutClosed(object? sender, object e)
+    {
+        if (_cardFlyoutMain is { } main)
+        {
+            _cardFlyoutMain = null;
+            main.IsDialogOpen = false;
+        }
+        if (_vm?.IsEditing == true) QueueFocus();
+    }
+    private void CopyText_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || string.IsNullOrEmpty(_vm.Text)) return;
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(_vm.Text);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+    }
     private void OnMoreFlyoutOpening(object? sender, object e)
     {
         Interop.NativeMethods.ResetCursor();

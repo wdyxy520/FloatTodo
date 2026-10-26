@@ -127,4 +127,35 @@ public class MainViewModelTests
         Assert.Equal("en-US", settings.Language);
         Assert.Equal("en-US", main.Language);
     }
+
+    [Fact]
+    public void FontSizeChangeUpdatesSettingsAndPropagatesToMemos()
+    {
+        var settings = new AppSettings();
+        var today = new TodayViewModel([new() { Text = "Test Note" }]);
+        var main = new MainViewModel(today, settings);
+
+        Assert.Equal(14, main.FontSize);
+        Assert.Equal(14, today.CurrentFontSize);
+        Assert.Equal(14, today.Memos[0].BodyFontSize);
+        Assert.Equal(12, today.Memos[0].TimeFontSize);
+
+        var settingsChangedFired = false;
+        main.SettingsChanged += () => settingsChangedFired = true;
+
+        main.FontSize = 18;
+
+        Assert.True(settingsChangedFired);
+        Assert.Equal(18, settings.Appearance.FontSize);
+        Assert.Equal(18, today.CurrentFontSize);
+        Assert.Equal(18, today.Memos[0].BodyFontSize);
+        Assert.Equal(16, today.Memos[0].TimeFontSize);
+
+        // Clamp below 11 and above 20
+        main.FontSize = 5;
+        Assert.Equal(11, main.FontSize);
+
+        main.FontSize = 30;
+        Assert.Equal(20, main.FontSize);
+    }
 }

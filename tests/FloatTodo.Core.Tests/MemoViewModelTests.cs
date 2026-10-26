@@ -268,5 +268,22 @@ public class MemoViewModelTests
         Assert.Throws<ArgumentOutOfRangeException>(() => task.SetCountdown(minutes, now));
         Assert.Equal(now.AddMinutes(20), task.Deadline);
     }
+    [Fact]
+    public void TextChangeOnlyTriggersSaveAndDoesNotTriggerScheduleRefresh()
+    {
+        var today = new TodayViewModel([new() { Text = "initial" }]);
+        var saves = 0;
+        var scheduleRefreshes = 0;
+        today.SaveRequested += () => saves++;
+        today.ScheduleRefreshRequested += () => scheduleRefreshes++;
+
+        today.Memos[0].Text = "updated";
+        Assert.Equal(1, saves);
+        Assert.Equal(0, scheduleRefreshes);
+
+        today.Memos[0].SetArchived(true);
+        Assert.Equal(2, saves);
+        Assert.Equal(1, scheduleRefreshes);
+    }
     private static MemoViewModel Task() => new(new Memo { Text = "task" }, () => { }, _ => { }, _ => { });
 }

@@ -17,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
         Settings = settings;
         settings.Appearance.PreviewContent = settings.Appearance.PreviewContent == PreviewContent.Timed ? PreviewContent.Timed : PreviewContent.All;
         Today.PreviewContent = settings.Appearance.PreviewContent;
+        Today.UpdateFontSize(settings.Appearance.FontSize);
     }
     public PreviewContent PreviewContent
     {
@@ -49,6 +50,20 @@ public sealed partial class MainViewModel : ObservableObject
             if (Backdrop == value) return;
             Settings.Appearance.Backdrop = value;
             Settings.Appearance.UseMica = value != BackdropType.Solid;
+            OnPropertyChanged();
+            SettingsChanged?.Invoke();
+        }
+    }
+
+    public double FontSize
+    {
+        get => Settings.Appearance.FontSize;
+        set
+        {
+            var clamped = Math.Clamp(value, 11, 20);
+            if (Math.Abs(Settings.Appearance.FontSize - clamped) < 0.1) return;
+            Settings.Appearance.FontSize = clamped;
+            Today.UpdateFontSize(clamped);
             OnPropertyChanged();
             SettingsChanged?.Invoke();
         }

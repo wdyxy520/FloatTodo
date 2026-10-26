@@ -12,6 +12,7 @@ public sealed partial class TodayViewModel : ObservableObject
     public ObservableCollection<MemoViewModel> VisibleMemos { get; } = [];
     public ObservableCollection<MemoViewModel> SavedMemos { get; } = [];
     [ObservableProperty] private bool showArchived;
+    [ObservableProperty] private double currentFontSize = 14;
     private PreviewContent _previewContent;
     public PreviewContent PreviewContent
     {
@@ -20,10 +21,21 @@ public sealed partial class TodayViewModel : ObservableObject
     }
     partial void OnShowArchivedChanged(bool value) { FinishEditingExcept(); RefreshCollections(); }
     public event Action? SaveRequested;
+    public event Action? ScheduleRefreshRequested;
     [ObservableProperty] private string errorMessage = "";
     [ObservableProperty] private string reminderMessage = "";
     public bool IsEditing => Memos.Any(m => m.IsEditing);
     public bool CanReorderMemos => !IsEditing;
+    public bool HasVisibleMemos => VisibleMemos.Count > 0;
+
+    public void UpdateFontSize(double fontSize)
+    {
+        CurrentFontSize = fontSize;
+        foreach (var m in Memos)
+        {
+            m.BodyFontSize = fontSize;
+        }
+    }
 
     public TodayViewModel(IEnumerable<Memo> memos)
     {
@@ -38,7 +50,15 @@ public sealed partial class TodayViewModel : ObservableObject
 
     private MemoViewModel Wrap(Memo model)
     {
-        var vm = new MemoViewModel(model, () => { RefreshCollections(); SaveRequested?.Invoke(); }, Edit, Delete);
+        var vm = new MemoViewModel(
+            model,
+            contentChanged: () => SaveRequested?.Invoke(),
+            structureChanged: () => { RefreshCollections(); ScheduleRefreshRequested?.Invoke(); SaveRequested?.Invoke(); },
+            Edit,
+            Delete)
+        {
+            BodyFontSize = CurrentFontSize
+        };
         vm.NextTaskRequested += () => NewMemo();
         vm.PropertyChanged += (_, e) =>
         {
@@ -50,6 +70,7 @@ public sealed partial class TodayViewModel : ObservableObject
     {
         SyncCollection(VisibleMemos, Memos.Where(m => m.IsArchived == ShowArchived).ToArray());
         SyncCollection(SavedMemos, Memos.Where(m => !m.IsArchived && (PreviewContent != PreviewContent.Timed || m.HasTime)).ToArray());
+        OnPropertyChanged(nameof(HasVisibleMemos));
     }
     private static void SyncCollection(ObservableCollection<MemoViewModel> collection, MemoViewModel[] desired)
     {
@@ -81,6 +102,7 @@ public sealed partial class TodayViewModel : ObservableObject
     {
         Memos.Remove(memo);
         NotifyEditing();
+        ScheduleRefreshRequested?.Invoke();
         SaveRequested?.Invoke();
     }
     [RelayCommand] private void NewMemo()
@@ -99,6 +121,7 @@ public sealed partial class TodayViewModel : ObservableObject
         memo.ViewMode = MemoViewMode.Editing;
         Memos.Insert(0, memo);
         NotifyEditing();
+        ScheduleRefreshRequested?.Invoke();
         SaveRequested?.Invoke();
     }
     public void MoveMemo(MemoViewModel memo, int targetIndex)
@@ -118,6 +141,19 @@ public sealed partial class TodayViewModel : ObservableObject
         for (var i = 0; i < ordered.Length; i++) ordered[i].Order = i;
         for (var i = 0; i < ordered.Length; i++)
             if (Memos[i] != ordered[i]) Memos.Move(Memos.IndexOf(ordered[i]), i);
+        SaveRequested?.Invoke();
+    }
+    [RelayCommand]
+    public void ClearArchived()
+    {
+        var archived = Memos.Where(m => m.IsArchived).ToList();
+        if (archived.Count == 0) return;
+        foreach (var m in archived)
+        {
+            Memos.Remove(m);
+        }
+        NotifyEditing();
+        ScheduleRefreshRequested?.Invoke();
         SaveRequested?.Invoke();
     }
     public List<Memo> Snapshot() => Memos.Select(m => m.Snapshot()).ToList();

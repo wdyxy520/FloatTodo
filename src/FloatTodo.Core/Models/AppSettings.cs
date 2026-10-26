@@ -60,6 +60,7 @@ public sealed class AppearanceSettings
     public bool UseMica { get; set; } = true;
     public BackdropType Backdrop { get; set; } = BackdropType.Mica;
     public AppTheme Theme { get; set; } = AppTheme.System;
+    public double FontSize { get; set; } = 14;
 }
 
 public sealed class UpdateSettings
@@ -84,6 +85,3 @@ public sealed class FeatureGuideSettings
     public List<string> SeenFeatureIds { get; set; } = [];
     public bool IsIntroductionInProgress { get; set; }
 }
-
-
-

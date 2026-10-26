@@ -176,6 +176,35 @@ public class TaskArchiveTests
         });
     }
 
+    [Fact]
+    public void ClearArchivedRemovesOnlyArchivedMemos()
+    {
+        var today = new TodayViewModel([
+            new() { Text = "active1" },
+            new() { Text = "archived1", IsArchived = true },
+            new() { Text = "active2" },
+            new() { Text = "archived2", IsArchived = true }
+        ]);
+
+        var saved = false;
+        today.SaveRequested += () => saved = true;
+
+        Assert.Equal(4, today.Memos.Count);
+        today.ClearArchived();
+
+        Assert.Equal(2, today.Memos.Count);
+        Assert.Equal(new[] { "active1", "active2" }, today.Memos.Select(m => m.Text));
+        Assert.True(saved);
+
+        today.ShowArchived = true;
+        Assert.Empty(today.VisibleMemos);
+        Assert.False(today.HasVisibleMemos);
+
+        today.ShowArchived = false;
+        Assert.Equal(2, today.VisibleMemos.Count);
+        Assert.True(today.HasVisibleMemos);
+    }
+
     private static void WithTemporaryDirectory(Action<string> action)
     {
         var directory = Path.Combine(Path.GetTempPath(), "FloatTodo-archive-" + Guid.NewGuid());

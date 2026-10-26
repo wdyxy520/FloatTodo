@@ -1,3 +1,4 @@
+using FloatTodo.WinUI.Shell;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FloatTodo.ViewModels;
@@ -41,18 +42,55 @@ public sealed partial class MainPage : Page
             _vm.PropertyChanged += ViewModel_PropertyChanged;
         }
         Bindings.Update();
+        UpdateEmptyState();
     }
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TodayViewModel.ReminderMessage)) ReminderInfo.IsOpen = !string.IsNullOrEmpty(_vm?.ReminderMessage);
+        if (e.PropertyName is nameof(TodayViewModel.ShowArchived) or nameof(TodayViewModel.HasVisibleMemos)) UpdateEmptyState();
     }
     private void Memos_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        UpdateEmptyState();
         if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && e.NewStartingIndex == 0)
         {
             ScrollToTop();
         }
+    }
+
+    private void UpdateEmptyState()
+    {
+        if (_vm is null) return;
+        var hasItems = _vm.VisibleMemos.Count > 0;
+        EmptyStatePanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
+        if (!hasItems)
+        {
+            if (_vm.ShowArchived)
+            {
+                EmptyStateIcon.Glyph = AppIcons.Archive;
+                EmptyStateText.Text = Loc.Get("EmptyArchive");
+            }
+            else
+            {
+                EmptyStateIcon.Glyph = AppIcons.Checklist;
+                EmptyStateText.Text = Loc.Get("EmptyNotes");
+            }
+        }
+    }
+
+    private void CardsList_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var node = e.OriginalSource as DependencyObject;
+        while (node is not null && node != CardsList)
+        {
+            if (node is ListViewItem or MemoCard) return;
+            node = VisualTreeHelper.GetParent(node);
+        }
+        _vm.NewMemoCommand.Execute(null);
+        _ = EnsureAtTopAsync();
+        e.Handled = true;
     }
     private ScrollViewer? _scrollViewer;
     private ScrollViewer? FindScrollViewer(DependencyObject root)

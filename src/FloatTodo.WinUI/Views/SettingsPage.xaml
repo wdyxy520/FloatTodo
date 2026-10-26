@@ -123,6 +123,43 @@
                             TextWrapping="Wrap"
                             FontSize="12"
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <!-- 字体大小设置行 -->
+                        <Grid x:Name="FontSizeRow" MinHeight="36">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="FontSizeCol0" Width="*" />
+                                <ColumnDefinition x:Name="FontSizeCol1" Width="Auto" />
+                                <ColumnDefinition x:Name="FontSizeCol2" Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock
+                                x:Name="FontSizeTitle"
+                                x:Uid="FontSizeTitle"
+                                Text="字体大小"
+                                VerticalAlignment="Center"
+                                FontSize="14" />
+                            <Slider
+                                x:Name="FontSizeSlider"
+                                Minimum="11"
+                                Maximum="20"
+                                StepFrequency="1"
+                                TickFrequency="1"
+                                SnapsTo="Ticks"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="字体大小" />
+                            <TextBlock
+                                x:Name="FontSizeValueText"
+                                Text="14 px"
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                FontSize="14"
+                                HorizontalAlignment="Right" />
+                        </Grid>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -380,6 +417,48 @@
                                 AutomationProperties.Name="开机启动" />
                         </Grid>
 
+                        <!-- 全局快捷键说明行 -->
+                        <Grid x:Name="HotkeyRow" MinHeight="36">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="HotkeyCol0" Width="*" />
+                                <ColumnDefinition x:Name="HotkeyCol1" Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <StackPanel x:Name="HotkeyLabelPanel" VerticalAlignment="Center">
+                                <TextBlock
+                                    x:Name="HotkeyTitle"
+                                    x:Uid="HotkeyTitle"
+                                    Text="唤醒与新建快捷键"
+                                    VerticalAlignment="Center"
+                                    FontSize="14" />
+                                <TextBlock
+                                    x:Name="HotkeyDesc"
+                                    x:Uid="HotkeyDesc"
+                                    Text="全局唤出主面板并新建便签"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            </StackPanel>
+                            <Border
+                                x:Name="HotkeyBadge"
+                                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="8,3"
+                                VerticalAlignment="Center"
+                                HorizontalAlignment="Right">
+                                <TextBlock
+                                    Text="Ctrl + Alt + N"
+                                    FontSize="12"
+                                    FontWeight="SemiBold"
+                                    FontFamily="Consolas, Segoe UI"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                            </Border>
+                        </Grid>
+
                         <!-- 自动检查更新行 -->
                         <Grid x:Name="AutoCheckUpdateRow" MinHeight="36">
                             <Grid.ColumnDefinitions>
@@ -504,6 +583,7 @@
                 Grid.Column="0">
                 <Button x:Name="ReplayFeatureGuideButton" x:Uid="ReplayFeatureGuideButton"
                         Content="重新查看功能介绍" HorizontalAlignment="Center" />
+                <Button x:Name="ExitAppButton" Content="退出 FloatTodo" HorizontalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                     <TextBlock
                         x:Name="VersionText"

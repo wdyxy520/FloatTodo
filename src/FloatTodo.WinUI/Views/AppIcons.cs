@@ -10,6 +10,7 @@ public static class AppIcons
     public const string Close = "\uE8BB";
     public const string Settings = "\uE713";
     public const string Pin = "\uE718";
+    public const string Pinned = "\uE840";
     public const string Preview = "\uE890";
     public const string Back = "\uE72B";
     public const string Download = "\uE896";
@@ -28,6 +29,7 @@ public static class AppIcons
     public const string Done = "\uE8FB"; // Accept: the full-size checkmark, rather than the smaller CheckMark glyph.
     public const string Save = "\uE74E";
     public const string Clock = "\uE823";
+    public const string Copy = "\uE8C8";
 
     public static string ConvertTarget(bool isChecklist) => isChecklist ? Document : Checklist;
 

@@ -12,7 +12,10 @@
     <Grid x:Name="Card" Background="Transparent" PreviewKeyDown="OnEditorPreviewKeyDown" PointerEntered="CardPointerEntered" PointerExited="CardPointerExited"
           GotFocus="CardGotFocus" LostFocus="CardLostFocus">
         <Grid.ContextFlyout>
-            <MenuFlyout Opened="OnCardFlyoutOpened">
+            <MenuFlyout x:Name="CardFlyout" Opening="OnCardFlyoutOpening" Closed="OnCardFlyoutClosed">
+                <MenuFlyoutItem x:Name="CopyMenuItem" Click="CopyText_Click">
+                    <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Copy}" /></MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutItem x:Name="ArchiveMenuItem" Command="{x:Bind ViewModel.ToggleArchiveCommand, Mode=OneWay}" />
                 <MenuFlyoutItem x:Name="SetTimeMenuItem" Click="SetTime_Click">
                     <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Clock}" /></MenuFlyoutItem.Icon>
@@ -27,17 +30,18 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10" IsHitTestVisible="False" />
         <Grid Margin="13,9">
             <StackPanel x:Name="Editor" Background="Transparent" IsTabStop="True" KeyDown="OnPreviewKeyDown">
-                <TextBlock x:Name="DisplayText" Text="{x:Bind ViewModel.Text, Mode=OneWay}" TextWrapping="Wrap" FontSize="14" Margin="0,4,0,4"
+                <TextBlock x:Name="DisplayText" TextWrapping="Wrap" FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" Margin="0,4,0,4"
                            Visibility="{x:Bind ViewModel.IsEditing, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
                 <!-- Null restores the text control's built-in menu instead of the shared command-bar flyout. -->
                 <TextBox x:Name="BodyEditor" x:Uid="BodyEditor" Style="{StaticResource InlineEditor}" AcceptsReturn="True" ContextFlyout="{x:Null}"
+                         FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}"
                          Text="{x:Bind ViewModel.EditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          Visibility="{x:Bind ViewModel.IsEditing, Mode=OneWay, Converter={StaticResource Visible}}" />
                 <Grid Margin="0,2,0,2" Visibility="{x:Bind ViewModel.HasTime, Mode=OneWay, Converter={StaticResource Visible}}">
-                    <TextBlock x:Name="TimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock x:Name="TimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.TimeDescription, Mode=OneWay}"
                                Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
-                    <TextBlock x:Name="OverdueTimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                    <TextBlock x:Name="OverdueTimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.TimeDescription, Mode=OneWay}"
                                Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}}" />
                 </Grid>

@@ -36,7 +36,7 @@ dotnet run --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c R
 
 - `artifacts/publish/win-x64/`：自包含目录。
 - `artifacts/portable/FloatTodo.exe`：自包含单文件，运行时解压依赖。
-- `artifacts/installer/FloatTodo-Setup-0.3.7.exe`：默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装；支持静默安装、覆盖安装和卸载。用户数据不纳入卸载。
+- `artifacts/installer/FloatTodo-Setup-0.3.8.exe`：默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装；支持静默安装、覆盖安装和卸载。用户数据不纳入卸载。
 
 调试时可隔离数据：
 
