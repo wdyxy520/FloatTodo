@@ -14,28 +14,42 @@
         <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
     </Page.Resources>
 
-    <Grid RowSpacing="6">
+    <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <!-- 卡片列表滚动区：全宽撑满，Padding 统一为 12,2,12,8，右侧滚动条贴边，支持大卡片原生拖拽重排 -->
+        <StackPanel x:Name="SearchBar" Grid.Row="0" Margin="12,0,12,4" Spacing="2" Visibility="Collapsed">
+            <Grid ColumnSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="SearchBox" x:Uid="SearchBox" TextChanged="SearchChanged" KeyDown="SearchKeyDown"/>
+                <Button Grid.Column="1" x:Uid="CloseSearch" Style="{StaticResource IconButtonStyle}" Click="CloseSearch"><FontIcon Glyph="&#xE8BB;"/></Button>
+            </Grid>
+            <CheckBox x:Name="BothLists" x:Uid="BothLists" MinHeight="24" Click="SearchScopeChanged"/>
+        </StackPanel>
+        <!-- Keep pointer targets stationary while switching lists and inserting drafts. -->
         <ListView
             x:Name="CardsList"
-            Grid.Row="0"
+            Grid.Row="1"
             ItemsSource="{x:Bind ViewModel.VisibleMemos, Mode=OneWay}"
-            CanReorderItems="True"
-            CanDragItems="True"
+            CanReorderItems="{x:Bind ViewModel.CanReorderMemos, Mode=OneWay}"
+            CanDragItems="{x:Bind ViewModel.CanReorderMemos, Mode=OneWay}"
             AllowDrop="True"
             SelectionMode="None"
             IsItemClickEnabled="False"
-            Padding="12,2,12,8"
+            Padding="12,4,12,4"
             DoubleTapped="CardsList_DoubleTapped"
+            ContainerContentChanging="CardsList_ContainerContentChanging"
             DragItemsStarting="CardsList_DragItemsStarting"
             DragEnter="CardsList_DragEnter"
             DragOver="CardsList_DragOver"
             DragItemsCompleted="CardsList_DragItemsCompleted">
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection/>
+            </ListView.ItemContainerTransitions>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
                     <ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset" />
@@ -51,10 +65,7 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:MemoViewModel">
-                    <local:MemoCard
-                        ViewModel="{x:Bind}"
-                        Loaded="CardLoaded"
-                        Unloaded="CardUnloaded" />
+                    <local:MemoCard ViewModel="{x:Bind}" Loaded="CardLoaded"/>
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
@@ -62,12 +73,12 @@
         <!-- 列表空状态占位 -->
         <StackPanel
             x:Name="EmptyStatePanel"
-            Grid.Row="0"
+            Grid.Row="1"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="10"
             IsHitTestVisible="False"
-            Opacity="0.6">
+            Margin="12">
             <FontIcon
                 x:Name="EmptyStateIcon"
                 FontSize="36"
@@ -82,19 +93,64 @@
                 MaxWidth="240" />
         </StackPanel>
 
-        <InfoBar x:Name="ReminderInfo" Grid.Row="1" Margin="12,0,12,4" Severity="Informational" IsClosable="True"
-                 Message="{x:Bind ViewModel.ReminderMessage, Mode=OneWay}" />
+        <InfoBar x:Name="ReminderInfo" Grid.Row="2" Margin="12,0,12,4" Severity="Informational" IsClosable="True"
+                 Message="{x:Bind ViewModel.ReminderMessage, Mode=OneWay}">
+            <InfoBar.ActionButton><Button x:Name="ReminderActionsButton" x:Uid="ReminderActions"><Button.Flyout><MenuFlyout Opening="ReminderMenuOpening">
+                <MenuFlyoutItem x:Uid="LocateReminder" Click="ReminderAction" Tag="open"/>
+                <MenuFlyoutItem x:Uid="CompleteReminder" Click="ReminderAction" Tag="complete"/>
+                <MenuFlyoutItem x:Uid="SnoozeReminder" Click="ReminderAction" Tag="snooze"/>
+            </MenuFlyout></Button.Flyout></Button></InfoBar.ActionButton>
+        </InfoBar>
+        <StackPanel Grid.Row="3">
+        <Grid x:Name="ConflictBar" Margin="12,0" ColumnSpacing="4" Visibility="{x:Bind ViewModel.ShortcutUnavailable, Mode=OneWay, Converter={StaticResource Visible}}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Uid="ConflictLabel" VerticalAlignment="Center" Style="{StaticResource SupportingText}" Foreground="{ThemeResource SystemFillColorCautionBrush}"/>
+            <Button Grid.Column="1" x:Uid="ChangeShortcut" Style="{StaticResource IconTextButtonStyle}" Click="ChangeShortcut"/>
+        </Grid>
+        <Grid x:Name="UndoBar" Margin="12,0" ColumnSpacing="4" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="OperationLabel" Style="{StaticResource SupportingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            <Button Grid.Column="1" x:Uid="UndoButton" x:Name="UndoButton" Style="{StaticResource IconTextButtonStyle}" Command="{x:Bind ViewModel.UndoCommand, Mode=OneWay}"/>
+        </Grid>
+        <Button x:Name="SplitButton" Visibility="Collapsed" Margin="12,0" Style="{StaticResource IconTextButtonStyle}" Click="ConfirmSplit"/>
+        <InfoBar x:Name="SaveErrorInfo" Margin="12,2" IsClosable="False" Severity="Error"
+                 Message="{x:Bind ViewModel.SaveErrorMessage, Mode=OneWay}">
+            <InfoBar.ActionButton><Button x:Name="RetryButton" Click="RetrySave_Click"/></InfoBar.ActionButton>
+        </InfoBar>
         <TextBlock
-            Grid.Row="2"
             Margin="12,0,12,4"
             Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             TextWrapping="Wrap"
             Foreground="{ThemeResource SystemFillColorCriticalBrush}"
             Visibility="{x:Bind ViewModel.ErrorMessage, Mode=OneWay, Converter={StaticResource Visible}}" />
+        </StackPanel>
+        <Border x:Name="EditFooter" Grid.Row="4" Padding="12,8" Visibility="Collapsed"
+                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid ColumnSpacing="4">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="TimeButton" Style="{StaticResource IconTextButtonStyle}" Click="SetTime_Click"
+                        IsEnabled="{x:Bind ViewModel.EditingMemo.HasContent, Mode=OneWay, FallbackValue=False}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="{x:Bind local:AppIcons.Clock}"/><TextBlock x:Name="TimeLabel" VerticalAlignment="Center"/></StackPanel>
+                </Button>
+                <Button x:Name="MoreButton" Grid.Column="1" Style="{StaticResource IconButtonStyle}">
+                    <FontIcon Glyph="{x:Bind local:AppIcons.More}"/>
+                    <Button.Flyout><MenuFlyout x:Name="MoreFlyout" Opening="MoreOpening" Closed="MoreClosed">
+                        <MenuFlyoutItem x:Name="MoreArchive" Command="{x:Bind ViewModel.EditingMemo.ToggleArchiveCommand, Mode=OneWay}"/>
+                        <MenuFlyoutItem x:Name="MoreFocus" Command="{x:Bind ViewModel.EditingMemo.FocusTaskCommand, Mode=OneWay}"/>
+                        <MenuFlyoutSeparator/>
+                        <MenuFlyoutItem x:Uid="DeleteMemoMenuItem" Command="{x:Bind ViewModel.EditingMemo.DeleteCommand, Mode=OneWay}">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Delete}"/></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout></Button.Flyout>
+                </Button>
+                <TextBlock x:Name="SavedLabel" Grid.Column="2" x:Uid="SavedLabel" Style="{StaticResource SupportingText}"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                           Visibility="{x:Bind ViewModel.SavedToDisk, Mode=OneWay, Converter={StaticResource Visible}}" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="DoneButton" Grid.Column="3" Style="{StaticResource PrimaryAction}"
+                        Command="{x:Bind ViewModel.EditingMemo.SubmitEditCommand, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon x:Name="DoneGlyph" Glyph="{x:Bind local:AppIcons.Done}" FontSize="14"/><TextBlock x:Name="SaveLabel" VerticalAlignment="Center"/></StackPanel>
+                </Button>
+            </Grid>
+        </Border>
     </Grid>
 </Page>
-
-
-
-
-

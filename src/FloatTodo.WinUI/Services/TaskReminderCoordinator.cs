@@ -34,7 +34,8 @@ internal sealed class TaskReminderCoordinator : IDisposable
                 task.RefreshTime(now);
                 if (task.TryTakeReminder(now)) _notify(task);
                 if (task.IsArchived || task.Deadline is not { } due) continue;
-                var interval = due > now ? due - now : TimeSpan.FromMinutes(1);
+                var nextTick = !task.ReminderSent && task.ReminderAt is { } wake && wake > now ? wake : due;
+                var interval = nextTick > now ? nextTick - now : TimeSpan.FromMinutes(1);
                 if (interval > TimeSpan.FromMinutes(1)) interval = TimeSpan.FromMinutes(1);
                 if (interval < TimeSpan.FromMilliseconds(100)) interval = TimeSpan.FromMilliseconds(100);
                 if (next is null || interval < next) next = interval;

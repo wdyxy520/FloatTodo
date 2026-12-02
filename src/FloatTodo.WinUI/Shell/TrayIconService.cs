@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using FloatTodo.WinUI.Interop;
+using FloatTodo.Core.Models;
 
 namespace FloatTodo.WinUI.Shell;
 
@@ -35,6 +36,7 @@ internal sealed class TrayIconService : IDisposable
     private readonly bool _ownsIcon;
 
     public event Action? OpenRequested, HideRequested, SettingsRequested, ExitRequested, PreviewRequested;
+    public event Action<nint>? CaptureRequested;
     public Func<bool>? IsPreview { get; set; }
 
     public TrayIconService(nint hwnd)
@@ -103,6 +105,8 @@ internal sealed class TrayIconService : IDisposable
         var menu = CreatePopupMenu();
         try
         {
+            var previous = NativeMethods.GetForegroundWindow();
+            AppendMenu(menu, 0, 6, Loc.Get("QuickCapture"));
             AppendMenu(menu, 0, 1, Loc.Get("TrayOpen"));
             AppendMenu(menu, 0, 5, IsPreview?.Invoke() == true ? Loc.Get("TrayExitPreview") : Loc.Get("TrayEnterPreview"));
             if (IsPreview?.Invoke() != true) AppendMenu(menu, 0, 2, Loc.Get("TrayHide"));
@@ -114,6 +118,7 @@ internal sealed class TrayIconService : IDisposable
             var result = TrackPopupMenu(menu, 0x100 | 0x2, p.X, p.Y, 0, _data.Window, 0);
             switch (result)
             {
+                case 6: CaptureRequested?.Invoke(previous); break;
                 case 1: OpenRequested?.Invoke(); break;
                 case 2: HideRequested?.Invoke(); break;
                 case 3: SettingsRequested?.Invoke(); break;
@@ -144,22 +149,34 @@ internal sealed class GlobalHotKeyService : IDisposable
 {
     private readonly nint _hwnd;
     private readonly WindowMessageHook _hook;
-    public bool IsRegistered { get; }
+    private int _id;
+    public string? RegisteredShortcut { get; private set; }
 
     public GlobalHotKeyService(nint hwnd, Action activated)
     {
         _hwnd = hwnd;
-        IsRegistered = NativeMethods.RegisterHotKey(hwnd, 0x4654, 0x4000 | 0x2 | 0x1, 0x4E);
         _hook = new(hwnd);
         _hook.Message += (m, w, _) =>
         {
-            if (m == 0x312 && w == 0x4654) activated();
+            if (m == 0x312 && _id != 0 && w == (nuint)_id) activated();
         };
+    }
+
+    public bool TryRegister(string text)
+    {
+        if (!ShortcutChord.TryParse(text, out var chord)) return false;
+        if (RegisteredShortcut == chord.ToString()) return true;
+        var nextId = _id == 0x4654 ? 0x4655 : 0x4654;
+        if (!NativeMethods.RegisterHotKey(_hwnd, nextId, 0x4000 | chord.Modifiers, chord.Key)) return false;
+        if (_id != 0) NativeMethods.UnregisterHotKey(_hwnd, _id);
+        _id = nextId;
+        RegisteredShortcut = chord.ToString();
+        return true;
     }
 
     public void Dispose()
     {
-        if (IsRegistered) NativeMethods.UnregisterHotKey(_hwnd, 0x4654);
+        if (_id != 0) NativeMethods.UnregisterHotKey(_hwnd, _id);
         _hook.Dispose();
     }
 }

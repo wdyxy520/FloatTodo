@@ -8,6 +8,32 @@ public sealed class MemoService
 {
     private readonly string _path;
     private List<Memo> _memos = [];
+    public string FilePath => Path.GetFullPath(_path);
+    public static string ExportJson(IEnumerable<Memo> memos) =>
+        JsonSerializer.Serialize(new Document { Memos = memos.ToList() }, Options);
+
+    public static string ExportMarkdown(IEnumerable<Memo> memos, string activeHeading, string archiveHeading)
+    {
+        var lines = new System.Text.StringBuilder("# FloatTodo\n");
+        var items = memos.OrderBy(m => m.Order).ToList();
+        foreach (var archived in new[] { false, true })
+        {
+            lines.Append("\n## ").AppendLine(archived ? archiveHeading : activeHeading);
+            foreach (var item in items.Where(m => m.IsArchived == archived))
+            {
+                lines.Append(archived ? "- [x] " : "- [ ] ").Append(item.Text.Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\n  "));
+                var date = item.DueAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm zzz") ?? item.DueDate?.ToString("yyyy-MM-dd");
+                if (date is not null) lines.Append(" (").Append(date).Append(')');
+                lines.AppendLine();
+            }
+        }
+        return lines.ToString();
+    }
+
+    public static bool HasSameContent(Memo a, Memo b) => a.Text == b.Text && a.IsArchived == b.IsArchived
+        && a.DueAt == b.DueAt && a.DueDate == b.DueDate && a.CountdownMinutes == b.CountdownMinutes
+        && a.ArchivedAt == b.ArchivedAt && a.IsFocus == b.IsFocus && a.ReminderSent == b.ReminderSent && a.SnoozedUntil == b.SnoozedUntil;
+
     public bool NeedsUpgrade { get; private set; }
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     public sealed class Document
@@ -54,7 +80,7 @@ public sealed class MemoService
         if (next.Any(m => m.IsChecklist || m.Title.Length > 0)) next = MemoMigration.Flatten(next);
         NormalizeArchiveState(next);
         Validate(next);
-        var json = JsonSerializer.Serialize(new Document { Memos = next }, Options);
+        var json = ExportJson(next);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_path))!);
         var temporary = _path + ".tmp";
         try
@@ -93,7 +119,8 @@ public sealed class MemoService
         {
             if (memo.Items.Any(i => i is null || i.Id == Guid.Empty || i.Text is null) || memo.Items.Select(i => i.Id).Distinct().Count() != memo.Items.Count)
                 throw new InvalidDataException("清单包含无效或重复项目。");
-            if (memo.DueAt is not null && memo.DueDate is not null || memo.DueDate == DateOnly.MaxValue ||
+            if (memo.SnoozedUntil is not null && memo.DueAt is null && memo.DueDate is null ||
+                memo.DueAt is not null && memo.DueDate is not null || memo.DueDate == DateOnly.MaxValue ||
                 memo.CountdownMinutes is { } minutes && (minutes <= 0 || memo.DueAt is null))
                 throw new InvalidDataException("事项时间无效。");
         }

@@ -64,6 +64,22 @@ public class MemoViewModelTests
         Assert.True(memo.IsEditing);
         Assert.True(memo.IsEmptyNew);
     }
+
+    [Fact]
+    public void SnapshotsSkipOnlyEmptyNewDraftsAndNewRequestsIdentifyTheSameEditor()
+    {
+        var today = new TodayViewModel([new() { Text = "" }]);
+        var requests = new List<MemoViewModel>();
+        today.NewEditorRequested += requests.Add;
+        today.NewMemoCommand.Execute(null);
+        today.NewMemoCommand.Execute(null);
+        Assert.Equal(2, requests.Count);
+        Assert.Same(requests[0], requests[1]);
+        Assert.Same(requests[0], today.EditingMemo);
+        Assert.Equal(today.Memos[1].Id, Assert.Single(today.Snapshot()).Id);
+        requests[0].EditorText = "a\rb";
+        Assert.Equal("a\nb", today.Snapshot()[0].Text);
+    }
     [Fact]
     public void ConsecutiveAddReusesEmptyMemoAndTriggersFeedback()
     {
@@ -277,7 +293,9 @@ public class MemoViewModelTests
         today.SaveRequested += () => saves++;
         today.ScheduleRefreshRequested += () => scheduleRefreshes++;
 
+        today.Edit(today.Memos[0]);
         today.Memos[0].Text = "updated";
+        today.Memos[0].FinishEdit();
         Assert.Equal(1, saves);
         Assert.Equal(0, scheduleRefreshes);
 

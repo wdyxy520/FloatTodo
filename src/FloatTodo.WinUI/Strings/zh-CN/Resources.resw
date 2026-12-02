@@ -360,7 +360,7 @@
     <value>退出桌面预览</value>
   </data>
   <data name="PreviewExitTooltip" xml:space="preserve">
-    <value>退出桌面预览（Ctrl+Alt+N）</value>
+    <value>退出桌面预览</value>
   </data>
   <data name="PreviewExitName" xml:space="preserve">
     <value>退出桌面预览</value>
@@ -375,7 +375,7 @@
     <value>删除事项</value>
   </data>
   <data name="CardDoneTooltip" xml:space="preserve">
-    <value>保存事项（Ctrl+Enter）</value>
+    <value>完成编辑（Ctrl+Enter）</value>
   </data>
   <data name="CardAddItemPlaceholder" xml:space="preserve">
     <value>添加一项…</value>
@@ -461,7 +461,7 @@
   <data name="ToggleItemCompletionMenuItem.Text" xml:space="preserve">
     <value>切换完成状态</value>
   </data>
-  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter 换行；Ctrl+Enter 保存；Ctrl+Shift+Enter 保存并继续新增。</value></data>
+  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter 换行，Ctrl+Enter 完成编辑，Ctrl+Shift+Enter 继续新增。</value></data>
   <data name="TaskTimeMode" xml:space="preserve"><value>时间设置方式</value></data>
   <data name="TaskMinutes" xml:space="preserve"><value>倒计时分钟数</value></data>
   <data name="TaskTimeCancel" xml:space="preserve"><value>取消</value></data>
@@ -483,9 +483,9 @@
   <data name="TaskClearTime" xml:space="preserve"><value>清除时间</value></data>
   <data name="TaskTimeError" xml:space="preserve"><value>无法设置时间：</value></data>
   <data name="TaskRestartCountdown" xml:space="preserve"><value>重新开始倒计时</value></data>
-  <data name="TaskDateOnlyHint" xml:space="preserve"><value>不指定时刻时，事项在选定日期结束时到期。</value></data>
+  <data name="TaskDateOnlyHint" xml:space="preserve"><value>未指定时刻时，在当天结束时到期。</value></data>
   <data name="TaskCountdown" xml:space="preserve"><value>倒计时</value></data>
-  <data name="TaskReminderHint" xml:space="preserve"><value>到期提醒一次。应用需保持运行，隐藏到托盘也能提醒。</value></data>
+  <data name="TaskReminderHint" xml:space="preserve"><value>应用运行时，到期提醒一次。</value></data>
   <data name="TaskArchiveView" xml:space="preserve"><value>归档列表</value></data>
   <data name="TaskRestore" xml:space="preserve"><value>移回记事列表</value></data>
   <data name="TaskView" xml:space="preserve"><value>事项视图</value></data>
@@ -497,14 +497,14 @@
   <data name="TaskPreviewTimed" xml:space="preserve"><value>仅有时间限制的记事</value></data>
   <data name="TaskPreviewAll" xml:space="preserve"><value>全部记事</value></data>
   <data name="TaskCompleteArchive" xml:space="preserve"><value>完成并归档</value></data>
-  <data name="TaskSaveContent" xml:space="preserve"><value>保存</value></data>
+  <data name="TaskSaveContent" xml:space="preserve"><value>完成编辑</value></data>
   <data name="TaskMoreActions" xml:space="preserve"><value>更多操作</value></data>
   <data name="GuideNewMemoTitle" xml:space="preserve"><value>随手记下来</value></data>
   <data name="GuideNewMemoBody" xml:space="preserve"><value>点击加号新增记事，可以写便签或待办。编辑内容会自动保存。</value></data>
   <data name="GuideArchiveTitle" xml:space="preserve"><value>记事与归档</value></data>
   <data name="GuideArchiveBody" xml:space="preserve"><value>顶部两个选项可以直接切换。当前记事留在「记事」中；右键记事选择归档后，就能在「归档」中找到，也可以恢复。</value></data>
   <data name="GuidePreviewTitle" xml:space="preserve"><value>紧凑预览</value></data>
-  <data name="GuidePreviewBody" xml:space="preserve"><value>点击预览按钮，让记事轻巧地留在桌面上。点击预览右上角的返回按钮即可继续编辑；也可以通过托盘菜单退出预览。</value></data>
+  <data name="GuidePreviewBody" xml:space="preserve"><value>从标题栏或“窗口操作”打开桌面预览。点击预览右上角的返回按钮即可继续编辑。</value></data>
   <data name="GuideSkip" xml:space="preserve"><value>跳过介绍</value></data>
   <data name="GuideNext" xml:space="preserve"><value>下一步</value></data>
   <data name="GuideDone" xml:space="preserve"><value>开始使用</value></data>
@@ -517,6 +517,73 @@
   <data name="ClearArchiveConfirmMessage" xml:space="preserve"><value>确定要清空所有已归档的便签吗？此操作不可撤销。</value></data>
   <data name="BtnClear" xml:space="preserve"><value>清空</value></data>
   <data name="BtnCancel" xml:space="preserve"><value>取消</value></data>
-  <data name="HotkeyTitle.Text" xml:space="preserve"><value>唤醒与新建快捷键</value></data>
+  <data name="HotkeyTitle.Text" xml:space="preserve"><value>全局快捷键</value></data>
   <data name="HotkeyDesc.Text" xml:space="preserve"><value>全局唤出主面板并新建便签</value></data>
+  <data name="WindowActions" xml:space="preserve"><value>窗口操作</value></data>
+  <data name="RetrySave" xml:space="preserve"><value>重试保存</value></data>
+  <data name="WindowOrderError" xml:space="preserve"><value>窗口层级更新失败（Windows 错误 {0}）。</value></data>
+  <data name="UpdateVerificationFailed" xml:space="preserve"><value>安装包校验失败，请重新检查更新。</value></data>
+  <data name="EmptyTimedPreview" xml:space="preserve"><value>暂无设置时间的记事</value></data>
+  <data name="FontSizeTitle.Text" xml:space="preserve"><value>正文字号</value></data>
+  <data name="UpdateSectionHeading.Text" xml:space="preserve"><value>更新与应用</value></data>
+  <data name="DefaultFontSize" xml:space="preserve"><value>{0}（默认）</value></data>
+  <data name="UpdateDownloadFailed" xml:space="preserve"><value>未能下载或验证安装包。可以重试或查看官方发布页。</value></data>
+  <data name="FocusMark.Text" xml:space="preserve"><value>现在做</value></data>
+  <data name="FocusTask" xml:space="preserve"><value>设为现在做</value></data>
+  <data name="UnfocusTask" xml:space="preserve"><value>取消现在做</value></data>
+  <data name="ArchivedOn" xml:space="preserve"><value>归档于 {0}</value></data>
+  <data name="ArchivedShort" xml:space="preserve"><value>已归档</value></data>
+  <data name="ExpandText" xml:space="preserve"><value>展开全文</value></data>
+  <data name="CollapseText" xml:space="preserve"><value>收起全文</value></data>
+  <data name="QuickCapture" xml:space="preserve"><value>快速记一条</value></data>
+  <data name="SnoozeTen" xml:space="preserve"><value>10 分钟后提醒</value></data>
+  <data name="QuickTen" xml:space="preserve"><value>10 分钟后 · {0}</value></data>
+  <data name="QuickMorning" xml:space="preserve"><value>明早 · {0}</value></data>
+  <data name="CustomTime" xml:space="preserve"><value>自定义时间…</value></data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>查找记事</value></data>
+  <data name="SearchBox.AutomationProperties.Name" xml:space="preserve"><value>查找记事</value></data>
+  <data name="SearchNotes" xml:space="preserve"><value>查找记事 (Ctrl+F)</value></data>
+  <data name="BothLists.Content" xml:space="preserve"><value>同时搜索记事和归档</value></data>
+  <data name="CloseSearch.AutomationProperties.Name" xml:space="preserve"><value>关闭查找</value></data>
+  <data name="NoResults" xml:space="preserve"><value>没有匹配的记事</value></data>
+  <data name="ConflictLabel.Text" xml:space="preserve"><value>全局快捷键已被占用</value></data>
+  <data name="ChangeShortcut.Content" xml:space="preserve"><value>更改</value></data>
+  <data name="UndoButton.Content" xml:space="preserve"><value>撤销</value></data>
+  <data name="UndoArchive" xml:space="preserve"><value>已归档</value></data>
+  <data name="UndoRestore" xml:space="preserve"><value>已移回记事</value></data>
+  <data name="UndoDelete" xml:space="preserve"><value>已删除</value></data>
+  <data name="UndoSchedule" xml:space="preserve"><value>已更改时间</value></data>
+  <data name="UndoSplit" xml:space="preserve"><value>已拆成独立记事</value></data>
+  <data name="SavedLabel.Text" xml:space="preserve"><value>已保存</value></data>
+  <data name="SplitItems" xml:space="preserve"><value>拆成 {0} 条</value></data>
+  <data name="SplitConfirm" xml:space="preserve"><value>确认拆分</value></data>
+  <data name="ReminderActions.Content" xml:space="preserve"><value>处理提醒</value></data>
+  <data name="LocateReminder.Text" xml:space="preserve"><value>查看原卡片</value></data>
+  <data name="CompleteReminder.Text" xml:space="preserve"><value>完成并归档</value></data>
+  <data name="SnoozeReminder.Text" xml:space="preserve"><value>10 分钟后提醒</value></data>
+  <data name="MissingReminder" xml:space="preserve"><value>这条提醒对应的记事已删除。</value></data>
+  <data name="PreviewNext" xml:space="preserve"><value>下一件 · 现在做与最近到期</value></data>
+  <data name="ApplyShortcut.Content" xml:space="preserve"><value>应用</value></data>
+  <data name="ShortcutBehavior.Header" xml:space="preserve"><value>按下快捷键时</value></data>
+  <data name="ShowPanelChoice.Content" xml:space="preserve"><value>显示窗口</value></data>
+  <data name="CaptureChoice.Content" xml:space="preserve"><value>直接速记</value></data>
+  <data name="ShortcutAvailable" xml:space="preserve"><value>快捷键已启用</value></data>
+  <data name="ShortcutInUse" xml:space="preserve"><value>组合已被占用，可输入另一个组合。</value></data>
+  <data name="ShortcutFormat" xml:space="preserve"><value>使用 Ctrl 或 Alt 加一个字母或数字，也可加入 Shift。</value></data>
+  <data name="DataHeading.Text" xml:space="preserve"><value>本地数据</value></data>
+  <data name="BackupJson.Content" xml:space="preserve"><value>备份为 JSON</value></data>
+  <data name="ExportMarkdown.Content" xml:space="preserve"><value>导出 Markdown</value></data>
+  <data name="RestoreJson.Content" xml:space="preserve"><value>从备份恢复…</value></data>
+  <data name="ChooseBackupPath" xml:space="preserve"><value>请选择与当前数据文件不同的备份位置。</value></data>
+  <data name="ExportedTo" xml:space="preserve"><value>已导出到 {0}</value></data>
+  <data name="DataError" xml:space="preserve"><value>操作失败。{0}</value></data>
+  <data name="RestoreSummary" xml:space="preserve"><value>备份共 {0} 条，本次可添加 {1} 条。{2} 条相同，{3} 条内容冲突。现有版本会保留。
+
+目标文件
+{4}</value></data>
+  <data name="RestoreTitle" xml:space="preserve"><value>恢复备份</value></data>
+  <data name="RestoreMerge" xml:space="preserve"><value>合并新增记事</value></data>
+  <data name="RestoredCount" xml:space="preserve"><value>已恢复并保存 {0} 条记事。</value></data>
+  <data name="ShortcutRetained" xml:space="preserve"><value>此组合已被占用。当前快捷键 {0} 仍可使用。</value></data>
+  <data name="ShortTime" xml:space="preserve"><value>时间</value></data>
 </root>

@@ -19,6 +19,7 @@ public class UpdateCheckerTests
             },
             {
                 "name": "FloatTodo-Setup-0.3.0.exe",
+                "digest": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 "browser_download_url": "https://github.com/wdyxy520/FloatTodo/releases/download/v0.3.0/FloatTodo-Setup-0.3.0.exe"
             }
         ]
@@ -38,6 +39,30 @@ public class UpdateCheckerTests
         Assert.StartsWith("https://ghproxy.net/", result.MirrorDownloadUrl);
         Assert.Contains("FloatTodo-Setup-0.3.0.exe", result.MirrorDownloadUrl);
         Assert.Equal("https://github.com/wdyxy520/FloatTodo/releases/tag/v0.3.0", result.ReleaseUrl);
+    }
+
+    [Fact]
+    public async Task OnlyTheArtifactNamedByTheOfficialReleaseDigestVerifies()
+    {
+        var release = UpdateChecker.ParseRelease(SampleReleaseJson, new Version(0, 2, 0));
+        using var matching = new MemoryStream("abc"u8.ToArray());
+        using var different = new MemoryStream("abd"u8.ToArray());
+        Assert.True(await UpdateChecker.VerifyAssetAsync(matching, release.Sha256, TestContext.Current.CancellationToken));
+        Assert.False(await UpdateChecker.VerifyAssetAsync(different, release.Sha256, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("digest", "missing_digest")]
+    [InlineData("sha256:", "sha512:")]
+    [InlineData("ba7816bf", "zz7816bf")]
+    [InlineData("FloatTodo-Setup-", "Another-Setup-")]
+    [InlineData("FloatTodo/releases/download", "AnotherRepo/releases/download")]
+    public async Task MissingOrUntrustedAssetMetadataCannotAuthorizeAnInstall(string existing, string replacement)
+    {
+        var release = UpdateChecker.ParseRelease(SampleReleaseJson.Replace(existing, replacement), new Version(0, 2, 0));
+        Assert.True(release.HasUpdate);
+        Assert.Null(release.Sha256);
+        Assert.False(await UpdateChecker.VerifyAssetAsync(Stream.Null, release.Sha256, TestContext.Current.CancellationToken));
     }
 
     [Fact]

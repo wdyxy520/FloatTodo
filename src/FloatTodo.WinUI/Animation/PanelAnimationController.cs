@@ -11,6 +11,7 @@ internal sealed class PanelAnimationController
     private readonly FrameworkElement _surface;
     private readonly Visual _visual;
     private readonly UISettings _uiSettings = new();
+    private long _revision;
 
     public PanelAnimationController(FrameworkElement surface)
     {
@@ -34,6 +35,7 @@ internal sealed class PanelAnimationController
 
     public void Run(bool show, DockSide side, bool animate, Action completed)
     {
+        var revision = ++_revision;
         if (!animate || !_uiSettings.AnimationsEnabled)
         {
             _visual.StopAnimation("Translation.X");
@@ -70,7 +72,7 @@ internal sealed class PanelAnimationController
 
         batch.Completed += (_, _) =>
         {
-            if (show)
+            if (show && revision == _revision)
             {
                 _visual.Properties.InsertVector3("Translation", Vector3.Zero);
             }

@@ -42,7 +42,7 @@ public sealed partial class MainWindow
         {
             FeatureGuideFeature.NewMemo => ((FrameworkElement?)_addButton, "GuideNewMemoTitle", "GuideNewMemoBody"),
             FeatureGuideFeature.ArchiveTabs => ((FrameworkElement?)_viewSelector, "GuideArchiveTitle", "GuideArchiveBody"),
-            _ => ((FrameworkElement?)_previewButton, "GuidePreviewTitle", "GuidePreviewBody")
+            _ => ((FrameworkElement?)(_previewButton?.Visibility == Visibility.Visible ? _previewButton : _overflowButton), "GuidePreviewTitle", "GuidePreviewBody")
         };
         if (target is null || !target.IsLoaded || _isSettingsActive || IsPreviewMode)
         {

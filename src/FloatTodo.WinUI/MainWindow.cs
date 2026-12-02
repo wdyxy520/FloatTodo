@@ -7,6 +7,9 @@ using FloatTodo.WinUI.Interop;
 using FloatTodo.WinUI.Shell;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Automation;
 
 namespace FloatTodo.WinUI;
 
@@ -26,14 +29,15 @@ public sealed partial class MainWindow : Window
     private readonly Grid _host = new();
     private readonly SystemBackdropElement _material = new() { CornerRadius = new(10), IsHitTestVisible = false };
     private readonly Border _solid = new() { CornerRadius = new(10), IsHitTestVisible = false };
-    private Button? _pin;
+    private ToggleButton? _pin;
+    private Button? _overflowButton;
     private Button? _settingsButton;
     private Button? _addButton, _previewButton;
     private FrameworkElement? _viewSelector;
     private Action? _updateHeaderLayout;
     private readonly bool _isFirstRun;
     private Button? _updateButton;
-    private Button? _clearArchiveButton;
+    private bool _exitPending;
     private TextBlock? _updateFlyoutDesc;
     private readonly Grid _normalHeader;
     private readonly Grid _settingsHeader;
@@ -66,20 +70,23 @@ public sealed partial class MainWindow : Window
 
     public void ApplyTopmost(bool showWithoutActivation = false)
     {
-        var shouldBeTopmost = ShouldBeTopmost;
-        if (AppWindow.Presenter is OverlappedPresenter p && p.IsAlwaysOnTop != shouldBeTopmost)
-        {
-            p.IsAlwaysOnTop = shouldBeTopmost;
-        }
-
+        if (showWithoutActivation) AppWindow.Show(false);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        if (hwnd != 0)
+        if (hwnd == 0) return;
+        var expected = ShouldBeTopmost;
+        bool Actual() => (NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0;
+        if (Actual() == expected) { UpdatePinVisual(); return; }
+        if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.IsAlwaysOnTop != expected)
+            presenter.IsAlwaysOnTop = expected;
+        if (Actual() == expected) { UpdatePinVisual(); return; }
+        const uint keepGeometryAndFocus = 0x0001 | 0x0002 | 0x0010;
+        if (!NativeMethods.SetWindowPos(hwnd, expected ? -1 : -2, 0, 0, 0, 0, keepGeometryAndFocus))
         {
-            var insertAfter = shouldBeTopmost ? (nint)(-1) : (nint)(-2);
-            uint flags = 0x0001 | 0x0002 | 0x0010; // SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
-            if (showWithoutActivation) flags |= 0x0040; // SWP_SHOWWINDOW
-            NativeMethods.SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, flags);
+            var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+            System.Diagnostics.Trace.TraceWarning($"FloatTodo topmost={expected}, actual={Actual()}, Win32={error}");
+            ViewModel.ErrorMessage = Loc.Format("WindowOrderError", error);
         }
+        UpdatePinVisual();
     }
 
     private async Task EnterPreviewAsync(bool fromSettings = false)
@@ -96,13 +103,10 @@ public sealed partial class MainWindow : Window
         ApplyTopmost();
         try
         {
-            await FadeHostAsync(0, 100);
-            if (revision != _modeRevision) return;
             SetPreviewLayout(true);
-            await FadeHostAsync((float)Math.Clamp(Settings.Appearance.PreviewOpacity, .4, 1), 160);
-            if (revision != _modeRevision) return;
             _previewInput ??= new(this, ShowPanel);
             _previewInput.Enable();
+            await FadeHostAsync((float)Math.Clamp(Settings.Appearance.PreviewOpacity, .4, 1), 140);
         }
         catch (Exception e)
         {
@@ -127,6 +131,7 @@ public sealed partial class MainWindow : Window
 
     private void SetPreviewLayout(bool preview)
     {
+        _previewView.SetActive(preview);
         if (preview)
         {
             _normalHeader.Visibility = Visibility.Collapsed;
@@ -172,6 +177,7 @@ public sealed partial class MainWindow : Window
             _host.Opacity = opacity;
             return Task.CompletedTask;
         }
+        var revision = _modeRevision;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var batch = visual.Compositor.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
@@ -179,8 +185,7 @@ public sealed partial class MainWindow : Window
         animation.InsertExpressionKeyFrame(0, "this.StartingValue"); animation.InsertKeyFrame(1, opacity);
         batch.Completed += (_, _) =>
         {
-            visual.Opacity = opacity;
-            _host.Opacity = opacity;
+            if (revision == _modeRevision) { visual.Opacity = opacity; _host.Opacity = opacity; }
             animation.Dispose();
             batch.Dispose();
             done.TrySetResult();
@@ -193,7 +198,7 @@ public sealed partial class MainWindow : Window
     {
         Title = Loc.Get("WindowTitle");
         // Set before the first Activate/Show, not only after the content has loaded.
-        try { AppWindow.IsShownInSwitchers = UiTest; } catch { }
+        try { if (AppWindow.IsShownInSwitchers != UiTest) AppWindow.IsShownInSwitchers = UiTest; } catch { }
         var appIcoPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
         if (System.IO.File.Exists(appIcoPath))
         {
@@ -210,18 +215,39 @@ public sealed partial class MainWindow : Window
         _settingsStore = new(settingsPath);
         _isFirstRun = !_settingsStore.HasSettings;
         Main = new(viewModel, _settingsStore.LoadSettings());
-        Main.SettingsChanged += () =>
+        Main.SettingsChanged += SaveSettings;
+        Main.PropertyChanged += (_, args) =>
         {
-            ApplyAppearance();
-            UpdatePinVisual();
-            ApplyTopmost(); _dock?.UpdatePollState();
-            SaveSettings();
+            switch (args.PropertyName)
+            {
+                case nameof(MainViewModel.Topmost):
+                    ApplyTopmost();
+                    UpdatePinVisual();
+                    break;
+                case nameof(MainViewModel.Theme):
+                case nameof(MainViewModel.Backdrop):
+                case nameof(MainViewModel.PreviewOpacity):
+                    ApplyAppearance();
+                    break;
+                case nameof(MainViewModel.IsDialogOpen):
+                    if (!Main.IsDialogOpen && _pendingReminder is { } pending)
+                    {
+                        _pendingReminder = null;
+                        DispatcherQueue.TryEnqueue(() => HandleReminder(pending, "open", 0));
+                    }
+                    _dock?.UpdatePollState();
+                    break;
+                case nameof(MainViewModel.AutoHide):
+                case nameof(MainViewModel.IsSettingsOpen):
+                    _dock?.UpdatePollState();
+                    break;
+            }
         };
+        _solid.Style = (Style)Application.Current.Resources["SolidPanelFill"];
         PanelRoot.Style = (Style)Application.Current.Resources["PanelSurface"];
         PanelRoot.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Grid.SetRowSpan(_material, 2); Grid.SetRowSpan(_solid, 2);
         PanelRoot.Children.Add(_solid); PanelRoot.Children.Add(_material);
-        PanelRoot.ActualThemeChanged += (_, _) => UpdateSolidBackground();
         PanelRoot.RowDefinitions.Add(new() { Height = GridLength.Auto });
         PanelRoot.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         _normalHeader = CreateHeader(); PanelRoot.Children.Add(_normalHeader);
@@ -252,7 +278,16 @@ public sealed partial class MainWindow : Window
                 _host.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
         };
         Content = _host;
-        PanelRoot.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(OutsideCardPressed), true);
+        PanelRoot.Tapped += OutsideCardTapped;
+        var addShortcut = new KeyboardAccelerator { Key = Windows.System.VirtualKey.N, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        addShortcut.Invoked += (_, args) =>
+        {
+            if (_isSettingsActive || IsPreviewMode || IsDialogOpen || _exitPending || _normalPage.IsComposing) return;
+            ViewModel.NewMemoCommand.Execute(null);
+            args.Handled = true;
+        };
+        PanelRoot.KeyboardAccelerators.Add(addShortcut);
+        AttachListShortcuts();
         PanelRoot.SizeChanged += (_, _) =>
         {
             if (_dock?.IsInteracting != true)
@@ -260,66 +295,115 @@ public sealed partial class MainWindow : Window
                 ConfigureInputRegions();
             }
         };
-        AppWindow.Changed += (_, _) => { if (IsPreviewMode) _previewInput?.Position(); };
+        AppWindow.Changed += (_, change) =>
+        {
+            if (IsPreviewMode && (change.DidSizeChange || change.DidPositionChange)) _previewInput?.Position();
+            if (change.DidPresenterChange || change.DidZOrderChange)
+                DispatcherQueue.TryEnqueue(() => { if (!_closing) ApplyTopmost(); });
+        };
         AppWindow.Resize(new Windows.Graphics.SizeInt32((int)Settings.Window.Width, (int)Settings.Window.Height));
         ApplyTopmost();
         SystemBackdrop = new TransparentWindowBackdrop(WinRT.Interop.WindowNative.GetWindowHandle(this));
         ConfigureToolWindow();
         ApplyAppearance();
+        MemoPath = memos.FilePath;
         _save = new(memos, viewModel, DispatcherQueue);
+        ViewModel.EditorSubmitted += ReturnAfterCapture;
+        ViewModel.ContinuedEditing += (previous, next) => { if (_captureMemo == previous) _captureMemo = next; };
         _reminders = new(viewModel, DispatcherQueue, task =>
         {
-            if (App.Notifications?.TryShow(task.Id, task.Text) != true)
+            LastReminder = (task.Id, task.ReminderToken!.Value);
+            _normalPage.SetReminderActions(true);
+            if (App.Notifications?.TryShow(task.Id, task.Text, LastReminder.Value.Token) != true)
                 _tray?.ShowReminder(Loc.Get("TaskReminderTitle"), task.Text);
             ViewModel.ReminderMessage = Loc.Format("TaskReminderMessage", task.Text);
         });
+        ViewModel.ScheduleRefreshRequested += () =>
+        {
+            if (LastReminder is { } last && ViewModel.Memos.FirstOrDefault(m => m.Id == last.Id)?.MatchesReminder(last.Token) != true)
+            {
+                LastReminder = null;
+                ViewModel.ReminderMessage = "";
+            }
+        };
         PanelRoot.KeyDown += (_, e) =>
         {
+            if (e.Key == Windows.System.VirtualKey.Escape && IsPreviewMode) { ShowPanel(); e.Handled = true; return; }
             if (e.Key == Windows.System.VirtualKey.Escape && _isSettingsActive && !IsPreviewMode)
             {
                 NavigateToMain();
                 e.Handled = true;
             }
         };
-        UpdateService.StatusChanged += _ =>
-        {
-            DispatcherQueue.TryEnqueue(UpdateTitleBarUpdateBadge);
-        };
+        UpdateService.StatusChanged += UpdateStatusChanged;
         Activated += async (_, e) =>
         {
+            if (_exitPending || _closing) return;
             ConfigureToolWindow();
-            if (!IsPreviewMode && e.WindowActivationState == WindowActivationState.Deactivated) { if (!Main.IsDialogOpen && !_isSettingsActive) ViewModel.FinishEditingExcept(); await _save.FlushAsync(); }
+            ApplyTopmost();
+            if (!IsPreviewMode && e.WindowActivationState == WindowActivationState.Deactivated) { if (!Main.IsDialogOpen && !_isSettingsActive) { _returnWindow = 0; ViewModel.FinishEditingExcept(); } await _save.FlushAsync(); }
         };
-        AppWindow.Closing += (_, _) => PrepareForExit();
+        AppWindow.Closing += (_, args) =>
+        {
+            if (_closing) return;
+            args.Cancel = true;
+            DispatcherQueue.TryEnqueue(RequestExit);
+        };
         PanelRoot.Loaded += (_, _) => InitializeShell();
         Closed += (_, _) =>
         {
-            // Window.Close() also needs saving; it need not raise AppWindow.Closing.
-            PrepareForExit();
-            _modeRevision++; _previewInput?.Dispose(); _tray?.Dispose(); _hotkey?.Dispose(); _dock?.Dispose();
+            UpdateService.StatusChanged -= UpdateStatusChanged;
+            _settingsPage.Disconnect();
+            _modeRevision++;
+            _previewInput?.Dispose(); _tray?.Dispose(); _hotkey?.Dispose(); _dock?.Dispose();
             _material.SystemBackdrop = null; SystemBackdrop = null;
             _settingsStore.Dispose();
-            if (Main.InstallOnExit && !string.IsNullOrEmpty(UpdateService.ReadyInstallerPath))
-                UpdateService.ApplyUpdateOnExit();
         };
     }
 
-    internal void RequestExit()
-    {
-        PrepareForExit();
-        Close();
-    }
+    internal void RequestExit() => _ = ExitAsync(restart: false);
+    internal void RequestUpdateRestart() => _ = ExitAsync(restart: true);
+    internal Task<bool> RetrySaveAsync() => _save.FlushAsync();
 
-    private void PrepareForExit()
+    private async Task ExitAsync(bool restart)
     {
-        if (_closing) return;
-        _closing = true;
-        StopFeatureGuide();
-        _reminders.Dispose();
-        UpdateService.CancelAll();
-        ViewModel.FinishEditingExcept();
-        _save.FlushSync();
-        _settingsStore.SaveSettingsImmediately(Settings);
+        if (_exitPending || _closing) return;
+        _exitPending = true;
+        _normalPage.IsEnabled = _settingsPage.IsEnabled = false;
+        _host.IsHitTestVisible = false;
+        try
+        {
+            if (!await _save.FlushAsync())
+            {
+                ShowPanel();
+                NavigateToMain();
+                return;
+            }
+            if (restart || (Main.InstallOnExit && UpdateService.ReadyInstallerPath is not null))
+            {
+                if (!await UpdateService.TryStartInstallerAsync(restart) && restart)
+                {
+                    ViewModel.ErrorMessage = Loc.Get("UpdateVerificationFailed");
+                    NavigateToMain();
+                    return;
+                }
+            }
+            _closing = true;
+            StopFeatureGuide();
+            _reminders.Dispose();
+            UpdateService.CancelAll();
+            _settingsStore.SaveSettingsImmediately(Settings);
+            Close();
+        }
+        finally
+        {
+            if (!_closing)
+            {
+                _host.IsHitTestVisible = true;
+                _normalPage.IsEnabled = _settingsPage.IsEnabled = true;
+            }
+            _exitPending = false;
+        }
     }
 
     internal void ConfigureInputRegions()
@@ -350,16 +434,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OutsideCardPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    private void OutsideCardTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (_isSettingsActive || IsDialogOpen) return;
-        DependencyObject? node = e.OriginalSource as DependencyObject;
-        while (node is not null && node is not MemoCard) node = VisualTreeHelper.GetParent(node);
-        ViewModel.FinishEditingExcept((node as MemoCard)?.DataContext as MemoViewModel);
+        if (_isSettingsActive || IsDialogOpen || !ViewModel.IsEditing) return;
+        for (var node = e.OriginalSource as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (node is MemoCard or ButtonBase or ScrollBar || _normalPage.OwnsEditorInput(node)) return;
+        ViewModel.FinishEditingExcept();
     }
+
     private void ConfigureToolWindow()
     {
-        try { AppWindow.IsShownInSwitchers = UiTest; } catch { }
+        try { if (AppWindow.IsShownInSwitchers != UiTest) AppWindow.IsShownInSwitchers = UiTest; } catch { }
         if (UiTest) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var current = NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64();
@@ -387,6 +472,7 @@ public sealed partial class MainWindow : Window
         _normalPage.Visibility = Visibility.Collapsed;
         _settingsHeader.Visibility = Visibility.Visible;
         _settingsPage.Visibility = Visibility.Visible;
+        FadeIn(_settingsPage);
         _previewView.Visibility = Visibility.Collapsed;
         ConfigureInputRegions();
         // Let layout and input run before taking the save snapshot. Navigation does
@@ -397,164 +483,65 @@ public sealed partial class MainWindow : Window
 
     public void NavigateToMain()
     {
+        var returning = _isSettingsActive;
         _isSettingsActive = false;
         Main.IsSettingsOpen = false;
         _settingsHeader.Visibility = Visibility.Collapsed;
         _settingsPage.Visibility = Visibility.Collapsed;
         _normalHeader.Visibility = Visibility.Visible;
         _normalPage.Visibility = Visibility.Visible;
+        if (returning) FadeIn(_normalPage);
         _previewView.Visibility = Visibility.Collapsed;
         ConfigureInputRegions();
     }
 
     private Grid CreateHeader()
     {
-        var header = new Grid { Height = 38, Padding = new Thickness(6, 0, 6, 0) };
+        var header = new Grid { Height = 44, Padding = new Thickness(8, 0, 8, 0), ColumnSpacing = 4 };
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        header.RowDefinitions.Add(new() { Height = new GridLength(38) });
-        header.RowDefinitions.Add(new() { Height = new GridLength(0) });
 
-        var addBtn = _addButton = CaptionButton(AppIcons.Add, Loc.Get("BtnAddMemo"));
-        addBtn.Click += async (_, _) =>
-        {
-            ViewModel.NewMemoCommand.Execute(null);
-            if (_normalPage is not null) await _normalPage.EnsureAtTopAsync();
-        };
-
-        var divider = new Border
-        {
-            Width = 1,
-            Height = 14,
-            Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-            Margin = new Thickness(2, 0, 2, 0),
-            VerticalAlignment = VerticalAlignment.Center,
-            Opacity = 0.7
-        };
-
-        var pill = new Border
-        {
-            Style = (Style)Application.Current.Resources["CapsuleContainerStyle"]
-        };
-        _viewSelector = pill;
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(pill, Loc.Get("GuideArchiveTitle"));
-
-        // 滑动选中指示块：采用中立色系（深色模式下为沉稳深灰，浅色模式下为纯白卡片），平滑左右滑动
-        var indicatorTransform = new TranslateTransform();
-        var indicator = new Border
-        {
-            Style = (Style)Application.Current.Resources["CapsuleIndicatorStyle"],
-            RenderTransform = indicatorTransform,
-            IsHitTestVisible = false
-        };
-
-        var pillGrid = new Grid
-        {
-            Width = 94,
-            Height = 22,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        pillGrid.Children.Add(indicator);
-
-        var pillStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-
-        var clearArchive = _clearArchiveButton = CaptionButton(AppIcons.Delete, Loc.Get("BtnClearArchive"));
-        clearArchive.Visibility = ViewModel.ShowArchived ? Visibility.Visible : Visibility.Collapsed;
-        clearArchive.Click += async (_, _) => await PromptClearArchivedAsync();
-
-        Button CreatePillItem(string text, string tooltip)
-        {
-            var btn = new Button
-            {
-                Content = text,
-                Width = 46,
-                Height = 22,
-                Padding = new Thickness(0),
-                FontSize = 12,
-                CornerRadius = new CornerRadius(4),
-                VerticalAlignment = VerticalAlignment.Center,
-                BorderThickness = new Thickness(0),
-                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-                Style = (Style)Application.Current.Resources["CapsuleItemButtonStyle"]
-            };
-            ToolTipService.SetToolTip(btn, tooltip);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(btn, tooltip);
-            return btn;
-        }
-
-        var notesBtn = CreatePillItem(Loc.Get("TaskNotesShort"), Loc.Get("TaskCurrentView"));
-        var archiveBtn = CreatePillItem(Loc.Get("TaskArchiveShort"), Loc.Get("TaskArchiveView"));
-
-        void UpdatePillSelection(bool isArchived, bool animate = true)
-        {
-            var targetX = isArchived ? 48.0 : 0.0;
-            if (!animate || !pill.IsLoaded)
-            {
-                indicatorTransform.X = targetX;
-            }
-            else
-            {
-                var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    To = targetX,
-                    Duration = TimeSpan.FromMilliseconds(200),
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
-                    {
-                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
-                    }
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, indicatorTransform);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, nameof(TranslateTransform.X));
-                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-                sb.Children.Add(anim);
-                sb.Begin();
-            }
-
-            var isDark = PanelRoot.ActualTheme == ElementTheme.Dark ||
-                (PanelRoot.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
-
-            var activeText = new SolidColorBrush(isDark ? Microsoft.UI.Colors.White : Windows.UI.Color.FromArgb(255, 26, 26, 26));
-            var inactiveText = new SolidColorBrush(isDark ? Windows.UI.Color.FromArgb(210, 165, 165, 165) : Windows.UI.Color.FromArgb(210, 105, 105, 105));
-
-            notesBtn.Foreground = !isArchived ? activeText : inactiveText;
-            archiveBtn.Foreground = isArchived ? activeText : inactiveText;
-        }
-
-        notesBtn.Click += (_, _) => ViewModel.ShowArchived = false;
-        archiveBtn.Click += (_, _) => ViewModel.ShowArchived = true;
-
-        pillStack.Children.Add(notesBtn);
-        pillStack.Children.Add(archiveBtn);
-        pillGrid.Children.Add(pillStack);
-        pill.Child = pillGrid;
-
-        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
-        navigation.Children.Add(addBtn);
-        navigation.Children.Add(divider);
-        navigation.Children.Add(pill);
-        navigation.Children.Add(clearArchive);
-
+        header.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("ms-appx:///Views/HeaderToggleColors.xaml") });
+        var add = _addButton = CaptionButton(AppIcons.Add, Loc.Get("BtnAddMemo"));
+        add.Style = (Style)Application.Current.Resources["AddAction"];
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(TodayViewModel.ShowArchived))
-            {
-                UpdatePillSelection(ViewModel.ShowArchived, animate: true);
-                if (_clearArchiveButton is not null)
-                {
-                    _clearArchiveButton.Visibility = ViewModel.ShowArchived ? Visibility.Visible : Visibility.Collapsed;
-                    _updateHeaderLayout?.Invoke();
-                }
-            }
+            if (e.PropertyName == nameof(TodayViewModel.IsEditing))
+                add.Style = (Style)Application.Current.Resources[ViewModel.IsEditing ? "CaptionButtonStyle" : "AddAction"];
         };
-        PanelRoot.ActualThemeChanged += (_, _) =>
+        add.Click += (_, _) => ViewModel.NewMemoCommand.Execute(null);
+        ToolTipService.SetToolTip(add, Loc.Get("BtnAddMemo") + " (Ctrl+N)");
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        var tabSurface = new Border { Style = (Style)Application.Current.Resources["TabSurface"], Child = tabs };
+        _viewSelector = tabSurface;
+
+        ToggleButton Tab(string label, string name)
         {
-            UpdatePillSelection(ViewModel.ShowArchived, animate: false);
-            UpdatePinVisual();
+            var button = new ToggleButton { Content = Loc.Get(label), Style = (Style)Application.Current.Resources["ViewTab"] };
+            AutomationProperties.SetName(button, Loc.Get(name));
+            tabs.Children.Add(button);
+            return button;
+        }
+        var notes = Tab("TaskNotesShort", "TaskCurrentView");
+        var archive = Tab("TaskArchiveShort", "TaskArchiveView");
+        void SelectTab(bool archived)
+        {
+            ViewModel.ShowArchived = archived;
+            notes.IsChecked = !archived;
+            archive.IsChecked = archived;
+        }
+        notes.Click += (_, _) => SelectTab(false);
+        archive.Click += (_, _) => SelectTab(true);
+        SelectTab(ViewModel.ShowArchived);
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TodayViewModel.LastOperation) && ViewModel.LastOperation == UndoOperation.Archive)
+                FadeIn(archive);
         };
-        UpdatePillSelection(ViewModel.ShowArchived, animate: false);
-        Grid.SetColumn(navigation, 0);
+        var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        navigation.Children.Add(add);
+        navigation.Children.Add(tabSurface);
         header.Children.Add(navigation);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(DragHandle, Loc.Get("DragMainHandle"));
         Grid.SetColumn(DragHandle, 1);
@@ -567,14 +554,14 @@ public sealed partial class MainWindow : Window
         updateBtn.Visibility = Visibility.Collapsed;
         if (updateBtn.Content is FontIcon uIcon)
         {
-            uIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 99, 38));
+            uIcon.Style = (Style)Application.Current.Resources["AccentIconStyle"];
         }
 
         var updateFlyout = new Flyout();
         var flyoutStack = new StackPanel { Spacing = 8, Width = 230, Padding = new Thickness(4) };
         var flyoutHeader = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var downloadIcon = AppIcons.Create(AppIcons.Download);
-        downloadIcon.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 99, 38));
+        downloadIcon.Style = (Style)Application.Current.Resources["AccentIconStyle"];
         flyoutHeader.Children.Add(downloadIcon);
         flyoutHeader.Children.Add(new TextBlock { Text = Loc.Get("UpdateFlyoutTitle"), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         flyoutStack.Children.Add(flyoutHeader);
@@ -619,17 +606,22 @@ public sealed partial class MainWindow : Window
         flyoutStack.Children.Add(flyoutGrid);
 
         updateFlyout.Content = flyoutStack;
-        updateBtn.Flyout = updateFlyout;
+        updateBtn.Click += (_, _) =>
+        {
+            if (UpdateService.Status == UpdateStatus.ReadyToInstall) updateFlyout.ShowAt(updateBtn);
+            else NavigateToSettings();
+        };
 
         var settings = _settingsButton = CaptionButton(AppIcons.Settings, Loc.Get("BtnSettings"));
         settings.Click += (_, _) => NavigateToSettings();
-        var hide = CaptionButton(AppIcons.Close, Loc.Get("BtnHide"), isClose: true);
+        var hide = CaptionButton("\uE921", Loc.Get("BtnHide"));
         hide.Click += (_, _) => HidePanel();
-        _pin = CaptionButton(AppIcons.Pin, Loc.Get("BtnPin"));
+        _pin = new ToggleButton { Style = (Style)Application.Current.Resources["IconToggleButtonStyle"], Width = 28, Height = 28 };
         _pin.Click += (_, _) =>
         {
-            Main.Topmost = !Main.Topmost;
-            UpdatePinVisual();
+            var desired = _pin.IsChecked == true;
+            if (Main.Topmost == desired) ApplyTopmost();
+            else Main.Topmost = desired;
         };
         UpdatePinVisual();
         actions.Children.Add(_pin);
@@ -638,28 +630,51 @@ public sealed partial class MainWindow : Window
         actions.Children.Add(preview);
         actions.Children.Add(updateBtn);
         actions.Children.Add(settings);
+
+        var overflow = _overflowButton = CaptionButton(AppIcons.More, Loc.Get("WindowActions"));
+        var menu = new MenuFlyout();
+        MenuFlyoutItem MenuItem(string key, string glyph)
+        {
+            var item = new MenuFlyoutItem { Text = Loc.Get(key), Icon = AppIcons.Create(glyph) };
+            menu.Items.Add(item);
+            return item;
+        }
+        var previewItem = MenuItem("BtnPreview", AppIcons.Preview);
+        previewItem.Click += (_, _) => DispatcherQueue.TryEnqueue(async () => await EnterPreviewAsync());
+        var settingsItem = MenuItem("BtnSettings", AppIcons.Settings);
+        settingsItem.Click += (_, _) => NavigateToSettings();
+        var updateItem = MenuItem("TitleBarUpdateReadyToolTip", AppIcons.Download);
+        updateItem.Click += (_, _) => NavigateToSettings();
+        MenuItem("SearchNotes", "\uE721").Click += (_, _) => DispatcherQueue.TryEnqueue(_normalPage.OpenSearch);
+        var clearItem = MenuItem("BtnClearArchive", AppIcons.Delete);
+        clearItem.Click += async (_, _) => await PromptClearArchivedAsync();
+        overflow.Flyout = menu;
+        actions.Children.Add(overflow);
         actions.Children.Add(hide);
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
-        var twoRows = false;
         void UpdateHeaderLayout()
         {
-            if (header.ActualWidth <= 0) return;
-            // 300px~320px 宽度下坚决保持单行，仅在极窄(<260px)且溢出时折行
-            var compact = (navigation.DesiredSize.Width + actions.DesiredSize.Width + 20 > header.ActualWidth) && header.ActualWidth < 260;
-            if (compact == twoRows) return;
-            twoRows = compact;
-            header.Height = compact ? 70 : 38;
-            header.RowDefinitions[1].Height = new GridLength(compact ? 32 : 0);
-            Grid.SetRow(actions, compact ? 1 : 0);
-            Grid.SetColumn(actions, compact ? 0 : 2);
-            Grid.SetColumnSpan(actions, compact ? 3 : 1);
-            actions.HorizontalAlignment = HorizontalAlignment.Right;
+            var compact = header.ActualWidth < 364;
+            preview.Visibility = settings.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            previewItem.Visibility = settingsItem.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+            var update = UpdateService.Status is UpdateStatus.ReadyToInstall or UpdateStatus.Downloading;
+            updateBtn.Visibility = update && !compact ? Visibility.Visible : Visibility.Collapsed;
+            updateItem.Visibility = update && compact ? Visibility.Visible : Visibility.Collapsed;
+            if (update) updateItem.Text = Loc.Get(UpdateService.Status == UpdateStatus.Downloading
+                ? "TitleBarUpdateDownloadingToolTip" : "TitleBarUpdateReadyToolTip");
+            clearItem.Visibility = ViewModel.ShowArchived ? Visibility.Visible : Visibility.Collapsed;
+            overflow.Visibility = Visibility.Visible;
         }
         _updateHeaderLayout = UpdateHeaderLayout;
         header.SizeChanged += (_, _) => UpdateHeaderLayout();
-        navigation.SizeChanged += (_, _) => UpdateHeaderLayout();
-        actions.SizeChanged += (_, _) => UpdateHeaderLayout();
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(TodayViewModel.ShowArchived)) return;
+            SelectTab(ViewModel.ShowArchived);
+            UpdateHeaderLayout();
+        };
+        UpdateHeaderLayout();
         return header;
     }
 
@@ -695,7 +710,7 @@ public sealed partial class MainWindow : Window
 
     private Grid CreateSettingsHeader()
     {
-        var header = new Grid { Height = 38, Padding = new Thickness(6, 0, 6, 0), Visibility = Visibility.Collapsed };
+        var header = new Grid { Height = 44, Padding = new Thickness(8, 0, 8, 0), Visibility = Visibility.Collapsed };
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -717,7 +732,7 @@ public sealed partial class MainWindow : Window
         header.Children.Add(SettingsDragHandle);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        var hide = CaptionButton(AppIcons.Close, Loc.Get("BtnHide"), isClose: true);
+        var hide = CaptionButton("\uE921", Loc.Get("BtnHide"));
         hide.Click += (_, _) => HidePanel();
         actions.Children.Add(hide);
         Grid.SetColumn(actions, 2);
@@ -729,42 +744,31 @@ public sealed partial class MainWindow : Window
     private void UpdatePinVisual()
     {
         if (_pin is null) return;
-        var isTop = Main.Topmost;
-        var icon = _pin.Content as FontIcon ?? AppIcons.Create(AppIcons.Pin, 14);
-        _pin.Content = icon;
-        _pin.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        if (isTop)
-        {
-            icon.Glyph = AppIcons.Pinned; // 实心图钉，清晰明确
-            var isDark = PanelRoot.ActualTheme == ElementTheme.Dark ||
-                (PanelRoot.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
-            icon.Foreground = new SolidColorBrush(isDark
-                ? Windows.UI.Color.FromArgb(255, 96, 205, 255)  // 深色模式：明亮清爽蓝 #60CDFF
-                : Windows.UI.Color.FromArgb(255, 0, 95, 184));   // 浅色模式：深邃高对比湛蓝 #005FB8
-        }
-        else
-        {
-            icon.Glyph = AppIcons.Pin; // 空心图钉
-            icon.ClearValue(FontIcon.ForegroundProperty); // 恢复默认图标颜色（与旁边设置、眼睛一致）
-        }
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var pinned = hwnd != 0 && !IsPreviewMode ? (NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0 : Main.Topmost;
+        _pin.IsChecked = pinned;
+        var glyph = pinned ? AppIcons.Pinned : AppIcons.Pin;
+        if (_pin.Content is not FontIcon icon || icon.Glyph != glyph) _pin.Content = AppIcons.Create(glyph, 15);
         ToolTipService.SetToolTip(_pin, Loc.Get("BtnPin"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_pin, Loc.Get("BtnPin"));
+        AutomationProperties.SetName(_pin, Loc.Get("BtnPin"));
     }
 
-    private static Button CaptionButton(string glyph, string label, bool isClose = false)
+    private static Button CaptionButton(string glyph, string label)
     {
-        var icon = AppIcons.Create(glyph, isClose ? 11.5 : 14);
+        var icon = AppIcons.Create(glyph, 14);
         var button = new Button
         {
             Content = icon,
             Width = 28,
             Height = 28,
-            Style = (Style)Application.Current.Resources[isClose ? "CaptionCloseButtonStyle" : "CaptionButtonStyle"]
+            Style = (Style)Application.Current.Resources["CaptionButtonStyle"]
         };
         ToolTipService.SetToolTip(button, label);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
         return button;
     }
+
+    private void UpdateStatusChanged(UpdateStatus status) => DispatcherQueue.TryEnqueue(() => { if (!_closing) UpdateTitleBarUpdateBadge(); });
 
     private void UpdateTitleBarUpdateBadge()
     {
@@ -775,7 +779,9 @@ public sealed partial class MainWindow : Window
         if (isReady)
         {
             _updateButton.Visibility = Visibility.Visible;
-            ToolTipService.SetToolTip(_updateButton, Loc.Get("TitleBarUpdateReadyToolTip"));
+            var label = Loc.Get("TitleBarUpdateReadyToolTip");
+            ToolTipService.SetToolTip(_updateButton, label);
+            AutomationProperties.SetName(_updateButton, label);
             if (_updateFlyoutDesc is not null)
             {
                 _updateFlyoutDesc.Text = Loc.Format("UpdateFlyoutDesc", UpdateService.CachedResult?.LatestVersion ?? "");
@@ -784,7 +790,9 @@ public sealed partial class MainWindow : Window
         else if (isDownloading)
         {
             _updateButton.Visibility = Visibility.Visible;
-            ToolTipService.SetToolTip(_updateButton, Loc.Get("TitleBarUpdateDownloadingToolTip"));
+            var label = Loc.Get("TitleBarUpdateDownloadingToolTip");
+            ToolTipService.SetToolTip(_updateButton, label);
+            AutomationProperties.SetName(_updateButton, label);
         }
         else
         {
@@ -802,13 +810,18 @@ public sealed partial class MainWindow : Window
         ApplyTopmost();
         _tray = new(hwnd);
         _tray.OpenRequested += ShowPanel;
+        _tray.CaptureRequested += QuickCapture;
         _tray.HideRequested += () => { ExitPreview(); _dock.Hide(); };
         _tray.PreviewRequested += async () => { if (IsPreviewMode) ShowPanel(); else await EnterPreviewAsync(); };
         _tray.IsPreview = () => IsPreviewMode;
         _tray.SettingsRequested += () => { ShowPanel(); NavigateToSettings(); };
         _tray.ExitRequested += RequestExit;
-        _hotkey = new(hwnd, ShowPanel);
-        if (!_hotkey.IsRegistered) ViewModel.ErrorMessage = Loc.Get("HotkeyConflict");
+        _hotkey = new(hwnd, () =>
+        {
+            if (!Settings.ShortcutStartsCapture) ShowPanel();
+            else QuickCapture(NativeMethods.GetForegroundWindow());
+        });
+        ViewModel.ShortcutUnavailable = !_hotkey.TryRegister(Settings.GlobalShortcut);
         StartBackgroundUpdateCheck();
         StartFeatureGuide();
     }
@@ -857,7 +870,6 @@ public sealed partial class MainWindow : Window
         if (_settingsPage is not null)
         {
             _settingsPage.RequestedTheme = targetTheme;
-            _settingsPage.UpdatePreviewTheme();
         }
         if (IsPreviewMode)
         {
@@ -873,17 +885,11 @@ public sealed partial class MainWindow : Window
         ApplyMaterial();
     }
 
-    private void UpdateSolidBackground()
-    {
-        var dark = PanelRoot.ActualTheme == ElementTheme.Dark;
-        _solid.Background = new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(255, 32, 32, 32) : Windows.UI.Color.FromArgb(255, 245, 245, 245));
-    }
-
     private void ApplyMaterial()
     {
         var a = Settings.Appearance;
         if (IsPreviewMode) { _material.Visibility = Visibility.Collapsed; _solid.Visibility = Visibility.Collapsed; return; }
-        UpdateSolidBackground();
+
         var supported = a.Backdrop == BackdropType.Acrylic
             ? Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported()
             : a.Backdrop != BackdropType.Solid && Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported();

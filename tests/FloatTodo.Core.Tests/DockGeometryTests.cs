@@ -25,6 +25,26 @@ public class DockGeometryTests
     }
 
     [Fact]
+    public void RestoreUsesSavedMonitorRelativeDipsWithNegativeCoordinatesAndMixedDpi()
+    {
+        var primary = CreateMonitor(0, 0, 1920, 1080, 0, 0, 1920, 1040);
+        var other = new MonitorDescriptor
+        {
+            DeviceName = "Left", MonitorArea = new(-2560, 0, 0, 1440), WorkArea = new(-2560, 0, 0, 1400),
+            DpiScaleX = 1.5, DpiScaleY = 1.5
+        };
+        var settings = new WindowSettings { Width = 320, Height = 400, DisplayName = "Left", WorkAreaOffsetX = 64, WorkAreaOffsetY = 20 };
+        Assert.Equal(PixelRect.FromXYWH(-2464, 30, 480, 600), DockGeometry.RestoreWindow(settings, [primary, other]));
+        Assert.Equal(PixelRect.FromXYWH(64, 20, 320, 400), DockGeometry.RestoreWindow(settings, [primary]));
+
+        settings.DisplayName = null;
+        settings.WorkAreaOffsetX = settings.WorkAreaOffsetY = null;
+        settings.Left = -1000;
+        settings.Top = 20;
+        Assert.Equal(PixelRect.FromXYWH(-1500, 30, 480, 600), DockGeometry.RestoreWindow(settings, [primary, other]));
+    }
+
+    [Fact]
     public void SelectTargetMonitor_PointInMonitor_ReturnsThatMonitor()
     {
         var m1 = CreateMonitor(0, 0, 1920, 1080, 0, 0, 1920, 1040, 1.0, true, 1);

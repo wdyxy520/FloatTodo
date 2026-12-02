@@ -9,7 +9,8 @@
         <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
         <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
     </UserControl.Resources>
-    <Grid x:Name="Card" Background="Transparent" PreviewKeyDown="OnEditorPreviewKeyDown" PointerEntered="CardPointerEntered" PointerExited="CardPointerExited"
+    <Grid x:Name="Card" Background="Transparent" PreviewKeyDown="OnEditorPreviewKeyDown"
+          PointerEntered="CardPointerEntered" PointerExited="CardPointerExited"
           GotFocus="CardGotFocus" LostFocus="CardLostFocus">
         <Grid.ContextFlyout>
             <MenuFlyout x:Name="CardFlyout" Opening="OnCardFlyoutOpening" Closed="OnCardFlyoutClosed">
@@ -17,90 +18,46 @@
                     <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Copy}" /></MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
                 <MenuFlyoutItem x:Name="ArchiveMenuItem" Command="{x:Bind ViewModel.ToggleArchiveCommand, Mode=OneWay}" />
-                <MenuFlyoutItem x:Name="SetTimeMenuItem" Click="SetTime_Click">
+                <MenuFlyoutItem x:Name="FocusMenuItem" Command="{x:Bind ViewModel.FocusTaskCommand, Mode=OneWay}"/>
+                <MenuFlyoutItem x:Name="SetTimeMenuItem" Click="SetTimeFromMenu">
                     <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Clock}" /></MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Uid="DeleteMemoMenuItem" Command="{x:Bind ViewModel.DeleteCommand, Mode=OneWay}" Text="删除事项">
+                <MenuFlyoutItem x:Uid="DeleteMemoMenuItem" Command="{x:Bind ViewModel.DeleteCommand, Mode=OneWay}">
                     <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Delete}" /></MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
             </MenuFlyout>
         </Grid.ContextFlyout>
-        <Border x:Name="CardSurface" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10" IsHitTestVisible="False" />
-        <Grid Margin="13,9">
+        <Border Style="{StaticResource NoteSurface}" IsHitTestVisible="False"/>
+        <Border x:Name="EditOutline" CornerRadius="8" BorderThickness="1" Visibility="Collapsed"
+                BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" IsHitTestVisible="False"/>
+        <Grid Margin="12,8" ColumnSpacing="4">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
             <StackPanel x:Name="Editor" Background="Transparent" IsTabStop="True" KeyDown="OnPreviewKeyDown">
-                <TextBlock x:Name="DisplayText" TextWrapping="Wrap" FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" Margin="0,4,0,4"
-                           Visibility="{x:Bind ViewModel.IsEditing, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
-                <!-- Null restores the text control's built-in menu instead of the shared command-bar flyout. -->
-                <TextBox x:Name="BodyEditor" x:Uid="BodyEditor" Style="{StaticResource InlineEditor}" AcceptsReturn="True" ContextFlyout="{x:Null}"
+                <TextBlock x:Name="FocusMark" x:Uid="FocusMark" Style="{StaticResource SupportingText}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed"/>
+                <RichTextBlock x:Name="DisplayText" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextTrimmedChanged="DisplayTrimChanged" TextWrapping="Wrap" IsTextSelectionEnabled="False" IsTabStop="False"
+                               FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" Margin="0,4" MinHeight="20">
+                    <Paragraph x:Name="PreviewParagraph"/>
+                </RichTextBlock>
+                <Button x:Name="ExpandButton" Click="ToggleExpanded" Visibility="Collapsed" Style="{StaticResource IconTextButtonStyle}" Padding="0,2" MinHeight="24"/>
+                <TextBox x:Name="BodyEditor" x:Uid="BodyEditor" Style="{StaticResource InlineEditor}"
+                         AcceptsReturn="True" ContextFlyout="{x:Null}" Visibility="Collapsed"
                          FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}"
-                         Text="{x:Bind ViewModel.EditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         Visibility="{x:Bind ViewModel.IsEditing, Mode=OneWay, Converter={StaticResource Visible}}" />
+                         Text="{x:Bind ViewModel.EditorText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock x:Name="ArchiveStamp" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
+                <TextBlock x:Name="ExactTime" Text="{x:Bind ViewModel.TimeDescription, Mode=OneWay}" Style="{StaticResource SupportingText}" Visibility="Collapsed"/>
                 <Grid Margin="0,2,0,2" Visibility="{x:Bind ViewModel.HasTime, Mode=OneWay, Converter={StaticResource Visible}}">
-                    <TextBlock x:Name="TimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
+                    <TextBlock Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.TimeDescription, Mode=OneWay}"
-                               Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}" />
-                    <TextBlock x:Name="OverdueTimeLabel" Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
+                               Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}, ConverterParameter=Invert}"/>
+                    <TextBlock Text="{x:Bind ViewModel.TimeText, Mode=OneWay}" FontSize="{x:Bind ViewModel.TimeFontSize, Mode=OneWay}" TextWrapping="Wrap"
                                Foreground="{ThemeResource SystemFillColorCriticalBrush}" ToolTipService.ToolTip="{x:Bind ViewModel.TimeDescription, Mode=OneWay}"
-                               Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}}" />
-                </Grid>
-                <Grid x:Name="EditorActions" Padding="0,6,0,0" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Button x:Name="TimeButton" Click="SetTime_Click" MinWidth="0" Style="{StaticResource IconTextButtonStyle}">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon Glyph="{x:Bind local:AppIcons.Clock}"/>
-                                <TextBlock x:Name="TimeButtonLabel" VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="MoreButton" Style="{StaticResource IconButtonStyle}">
-                            <FontIcon Glyph="{x:Bind local:AppIcons.More}"/>
-                            <Button.Flyout>
-                                <MenuFlyout x:Name="MoreFlyout" Opening="OnMoreFlyoutOpening" Closed="OnMoreFlyoutClosed">
-                                    <MenuFlyoutItem x:Name="MoreArchiveMenuItem" Command="{x:Bind ViewModel.ToggleArchiveCommand, Mode=OneWay}"/>
-                                    <MenuFlyoutSeparator/>
-                                    <MenuFlyoutItem x:Uid="DeleteMemoMenuItem" Command="{x:Bind ViewModel.DeleteCommand, Mode=OneWay}" Text="删除事项">
-                                        <MenuFlyoutItem.Icon><FontIcon Glyph="{x:Bind local:AppIcons.Delete}"/></MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
-                    </StackPanel>
-                    <Button x:Name="DoneButton" Grid.Column="2" Command="{x:Bind ViewModel.FinishEditCommand, Mode=OneWay}" MinWidth="0" Style="{StaticResource IconTextButtonStyle}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <FontIcon Glyph="{x:Bind local:AppIcons.Done}"/>
-                            <TextBlock x:Name="SaveButtonLabel" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
+                               Visibility="{x:Bind ViewModel.IsOverdue, Mode=OneWay, Converter={StaticResource Visible}}"/>
                 </Grid>
             </StackPanel>
-            <!-- Overlay the action so showing it never changes the text's available width. -->
-            <Button x:Name="ArchiveButton" HorizontalAlignment="Right" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                    Command="{x:Bind ViewModel.ToggleArchiveCommand, Mode=OneWay}" Style="{StaticResource IconButtonStyle}">
-                <Button.Background><SolidColorBrush Color="{ThemeResource SolidBackgroundFillColorQuarternary}"/></Button.Background>
-                <Button.Resources>
-                    <ResourceDictionary>
-                        <ResourceDictionary.ThemeDictionaries>
-                            <ResourceDictionary x:Key="Default">
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#333333"/>
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#282828"/>
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="Light">
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#F5F5F5"/>
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#F9F9F9"/>
-                            </ResourceDictionary>
-                            <ResourceDictionary x:Key="HighContrast">
-                                <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}"/>
-                                <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}"/>
-                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}"/>
-                            </ResourceDictionary>
-                        </ResourceDictionary.ThemeDictionaries>
-                    </ResourceDictionary>
-                </Button.Resources>
-            </Button>
+            <Button x:Name="ArchiveButton" Grid.Column="1" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Top" Opacity="0" IsHitTestVisible="False"
+                    Background="{ThemeResource ControlSolidFillColorDefaultBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Command="{x:Bind ViewModel.ToggleArchiveCommand, Mode=OneWay}" Style="{StaticResource IconButtonStyle}"/>
         </Grid>
     </Grid>
 </UserControl>

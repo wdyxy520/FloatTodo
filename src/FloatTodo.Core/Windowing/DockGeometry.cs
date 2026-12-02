@@ -23,6 +23,7 @@ public readonly record struct PixelRect(int Left, int Top, int Right, int Bottom
 
 public sealed class MonitorDescriptor
 {
+    public string? DeviceName { get; init; }
     public IntPtr Handle { get; init; }
     public PixelRect MonitorArea { get; init; }
     public PixelRect WorkArea { get; init; }
@@ -39,6 +40,32 @@ public readonly record struct DockPlacementResult(
 
 public static class DockGeometry
 {
+    public static PixelRect RestoreWindow(WindowSettings saved, IReadOnlyList<MonitorDescriptor> monitors)
+    {
+        if (monitors.Count == 0) throw new ArgumentException("Missing display", nameof(monitors));
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        var relative = saved.WorkAreaOffsetX.HasValue && saved.WorkAreaOffsetY.HasValue;
+        var monitor = relative
+            ? monitors.FirstOrDefault(m => string.Equals(m.DeviceName, saved.DisplayName, StringComparison.OrdinalIgnoreCase)) ?? primary
+            : monitors.FirstOrDefault(m => m.MonitorArea.Contains(new((int)Math.Round(saved.Left * m.DpiScaleX),
+                (int)Math.Round(saved.Top * m.DpiScaleY)))) ?? primary;
+        var area = monitor.WorkArea;
+        int ScaleX(double dip) => (int)Math.Round(dip * monitor.DpiScaleX);
+        int ScaleY(double dip) => (int)Math.Round(dip * monitor.DpiScaleY);
+        int width = Math.Min(area.Width, ScaleX(Math.Clamp(saved.Width, 280, 1000)));
+        int height = Math.Min(area.Height, ScaleY(Math.Clamp(saved.Height, 220, 1600)));
+        int x = relative ? area.Left + ScaleX(saved.WorkAreaOffsetX.GetValueOrDefault()) : ScaleX(saved.Left);
+        int y = relative ? area.Top + ScaleY(saved.WorkAreaOffsetY.GetValueOrDefault()) : ScaleY(saved.Top);
+        x = saved.DockSide switch
+        {
+            DockSide.Left => area.Left,
+            DockSide.Right => area.Right - width,
+            _ => Math.Clamp(x, area.Left, area.Right - width)
+        };
+        y = saved.DockSide == DockSide.Top ? area.Top : Math.Clamp(y, area.Top, area.Bottom - height);
+        return PixelRect.FromXYWH(x, y, width, height);
+    }
+
     public const double DefaultSnapThresholdDip = 16.0;
     public const double DefaultUnsnapThresholdDip = 28.0;
 

@@ -5,10 +5,10 @@ namespace FloatTodo.WinUI.Shell;
 
 internal sealed class ReminderNotificationService : IDisposable
 {
-    private readonly Action _open;
+    private readonly Action<Guid, string, long> _open;
     private bool _registered;
 
-    public ReminderNotificationService(Action open)
+    public ReminderNotificationService(Action<Guid, string, long> open)
     {
         _open = open;
         try
@@ -24,18 +24,31 @@ internal sealed class ReminderNotificationService : IDisposable
         }
     }
 
-    private void OnInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args) => _open();
+    private void OnInvoked(AppNotificationManager sender, AppNotificationActivatedEventArgs args)
+    {
+        var data = args.Arguments;
+        if (!data.TryGetValue("task", out var key) || !Guid.TryParse(key, out var id)) return;
+        data.TryGetValue("action", out var action);
+        data.TryGetValue("token", out var token);
+        long.TryParse(token, out var ticks);
+        _open(id, action ?? "open", ticks);
+    }
 
-    public bool TryShow(Guid id, string text)
+    public bool TryShow(Guid id, string text, long token)
     {
         if (!_registered) return false;
         try
         {
+            AppNotificationButton Button(string label, string action) => new AppNotificationButton(Loc.Get(label))
+                .AddArgument("task", id.ToString()).AddArgument("action", action).AddArgument("token", token.ToString(System.Globalization.CultureInfo.InvariantCulture));
             var notification = new AppNotificationBuilder()
                 .AddArgument("task", id.ToString())
                 .AddText(Loc.Get("TaskReminderTitle"))
                 .AddText(text.Length > 240 ? text[..240] + "…" : text)
+                .AddButton(Button("TaskCompleteArchive", "complete"))
+                .AddButton(Button("SnoozeTen", "snooze"))
                 .BuildNotification();
+            notification.Tag = id.ToString("N");
             AppNotificationManager.Default.Show(notification);
             return notification.Id != 0;
         }

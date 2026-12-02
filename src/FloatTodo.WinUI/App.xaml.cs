@@ -67,8 +67,9 @@ public partial class App : Application
             services.AddSingleton(todayVm);
             Ioc.Default.ConfigureServices(services.BuildServiceProvider());
 
-            _notifications = new ReminderNotificationService(() => _window?.DispatcherQueue.TryEnqueue(() => _window.ShowPanel()));
             _window = new MainWindow(todayVm, service, settingsPath);
+            _notifications = new ReminderNotificationService((id, action, token) =>
+                _window.DispatcherQueue.TryEnqueue(() => _window.HandleReminder(id, action, token)));
             _instance.Listen(() => _window.DispatcherQueue.TryEnqueue(() => _window.ShowPanel()));
             _window.Closed += (_, _) =>
             {

@@ -21,9 +21,13 @@ public sealed class Memo : ObservableModel
     // Compatibility mirror of IsArchived for older documents and readers.
     public bool IsCompleted { get; set; }
     public bool IsArchived { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public DateTimeOffset? SnoozedUntil { get; set; }
+    public bool IsFocus { get; set; }
     public DateTimeOffset? DueAt { get; set; }
     public DateOnly? DueDate { get; set; }
     public int? CountdownMinutes { get; set; }
+    public long? ReminderToken { get; set; }
     public bool ReminderSent { get; set; }
     // The fields below remain readable for migration of version 2 documents.
     private string _title = "", _text = "";

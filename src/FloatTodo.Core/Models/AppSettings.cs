@@ -30,6 +30,9 @@ public sealed class WindowSettings
     public DockSide DockSide { get; set; } = DockSide.None;
     public DockState DockState { get; set; } = DockState.Floating;
     public ViewState ViewState { get; set; } = ViewState.Expanded;
+    public string? DisplayName { get; set; }
+    public double? WorkAreaOffsetX { get; set; }
+    public double? WorkAreaOffsetY { get; set; }
     public bool Topmost { get; set; } = true;
     public bool AutoHide { get; set; } = true;
 }
@@ -50,7 +53,7 @@ public enum AppTheme
 }
 
 // Keep Timed's persisted value compatible with previous settings.
-public enum PreviewContent { All = 0, Timed = 2 }
+public enum PreviewContent { All = 0, Timed = 2, Next = 3 }
 
 public sealed class AppearanceSettings
 {
@@ -77,6 +80,8 @@ public sealed class AppSettings
     public UpdateSettings Update { get; set; } = new();
     public FeatureGuideSettings FeatureGuide { get; set; } = new();
     /// <summary>语言标签，空字符串表示跟随系统。</summary>
+    public string GlobalShortcut { get; set; } = "Ctrl+Alt+N";
+    public bool ShortcutStartsCapture { get; set; }
     public string Language { get; set; } = "";
 }
 

@@ -28,6 +28,7 @@ public static class UpdateService
     private static CancellationTokenSource? _checkCts;
     private static CancellationTokenSource? _downloadCts;
     private static int _installStarted;
+    private static readonly SemaphoreSlim Operations = new(1, 1);
 
     public static void CancelAll()
     {
@@ -56,6 +57,15 @@ public static class UpdateService
 
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
+        await Operations.WaitAsync(ct);
+        try { return await CheckAsync(ct); }
+        finally { Operations.Release(); }
+    }
+
+    private static async Task<UpdateCheckResult> CheckAsync(CancellationToken ct)
+    {
+        ReadyInstallerPath = null;
+        CachedResult = null;
         var currentVersionStr = GetCurrentVersionString();
         Version.TryParse(currentVersionStr, out var currentVersion);
         currentVersion ??= new Version(0, 3, 5);
@@ -77,7 +87,7 @@ public static class UpdateService
             if (result.HasUpdate)
             {
                 var targetPath = GetTargetInstallerPath(result.LatestVersion);
-                if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 1_000_000)
+                if (File.Exists(targetPath) && await VerifyFileAsync(targetPath, result, token))
                 {
                     ReadyInstallerPath = targetPath;
                     SetStatus(UpdateStatus.ReadyToInstall);
@@ -133,12 +143,35 @@ public static class UpdateService
         return Path.Combine(dir, $"FloatTodo-Setup-{latestVersion}.exe");
     }
 
-    public static async Task<string?> DownloadUpdateAsync(UpdateCheckResult result, CancellationToken ct = default)
+    private static FileStream OpenPackage(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+    private static async Task<bool> VerifyFileAsync(string path, UpdateCheckResult release, CancellationToken ct)
+    {
+        using var stream = OpenPackage(path);
+        return await UpdateChecker.VerifyAssetAsync(stream, release.Sha256, ct);
+    }
+
+    public static async Task<string?> DownloadUpdateAsync(UpdateCheckResult result, CancellationToken ct = default, bool preferMirror = true)
+    {
+        await Operations.WaitAsync(ct);
+        try
+        {
+            if (!result.HasUpdate || result != CachedResult) return null;
+            ReadyInstallerPath = null;
+            if (result.Sha256 is null) { SetStatus(UpdateStatus.Failed); return null; }
+            return await DownloadAsync(result, ct, preferMirror);
+        }
+        catch (Exception e) { Debug.WriteLine(e.Message); SetStatus(UpdateStatus.Failed); return null; }
+        finally { Operations.Release(); }
+    }
+
+    private static async Task<string?> DownloadAsync(UpdateCheckResult result, CancellationToken ct, bool preferMirror)
     {
         if (string.IsNullOrEmpty(result.LatestVersion)) return null;
 
         var targetPath = GetTargetInstallerPath(result.LatestVersion);
-        if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 1_000_000)
+        if (File.Exists(targetPath) && await VerifyFileAsync(targetPath, result, ct))
         {
             ReadyInstallerPath = targetPath;
             SetStatus(UpdateStatus.ReadyToInstall);
@@ -152,14 +185,12 @@ public static class UpdateService
         SetStatus(UpdateStatus.Downloading);
         SetProgress(0);
 
-        var tempPath = targetPath + ".download";
-
-        // 尝试下载的候选 URL 列表（首选国内镜像，次选官方源）
-        var candidateUrls = new[] { result.MirrorDownloadUrl, result.InstallerDownloadUrl };
+        var candidateUrls = preferMirror ? new[] { result.MirrorDownloadUrl, result.InstallerDownloadUrl } : [result.InstallerDownloadUrl];
 
         foreach (var url in candidateUrls)
         {
             if (string.IsNullOrWhiteSpace(url)) continue;
+            var tempPath = targetPath + "." + Guid.NewGuid().ToString("N") + ".download";
 
             try
             {
@@ -183,64 +214,48 @@ public static class UpdateService
                         if (totalBytes > 0)
                         {
                             var pct = Math.Clamp((double)totalRead / totalBytes * 100.0, 0, 100);
-                            SetProgress(pct);
+                            SetProgress((int)pct);
                         }
                     }
                 }
 
-                if (File.Exists(tempPath) && new FileInfo(tempPath).Length > 1_000_000)
+                if (await VerifyFileAsync(tempPath, result, token))
                 {
-                    if (File.Exists(targetPath))
-                    {
-                        File.Delete(targetPath);
-                    }
-                    File.Move(tempPath, targetPath);
+                    File.Move(tempPath, targetPath, overwrite: true);
                     ReadyInstallerPath = targetPath;
                     SetProgress(100);
                     SetStatus(UpdateStatus.ReadyToInstall);
                     return targetPath;
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
                 SetStatus(UpdateStatus.Idle);
                 return null;
             }
-            catch
+            catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
             {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
-                // 镜像失败后继续尝试下一个源
+                Debug.WriteLine(e.Message);
             }
+            finally { try { File.Delete(tempPath); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
 
         SetStatus(UpdateStatus.Failed);
         return null;
     }
 
-    public static void ApplyUpdateAndRestart(string? installerPath = null)
+    public static void ApplyUpdateAndRestart() => App.CurrentWindow?.RequestUpdateRestart();
+
+    internal static async Task<bool> TryStartInstallerAsync(bool restart)
     {
-        if (!TryStartInstaller(installerPath, restart: true)) return;
-
-        // Close the window so edits, settings, tray, and native windows are cleaned
-        // up. Setup waits for this process before replacing any application files.
-        if (App.CurrentWindow is { } window) window.RequestExit();
-        else Microsoft.UI.Xaml.Application.Current.Exit();
-    }
-
-    public static void ApplyUpdateOnExit(string? installerPath = null)
-        => TryStartInstaller(installerPath, restart: false);
-
-    private static bool TryStartInstaller(string? installerPath, bool restart)
-    {
-        installerPath ??= ReadyInstallerPath;
-        if (string.IsNullOrEmpty(installerPath) || !File.Exists(installerPath)) return false;
-        // The Closed handler can also request installation while an immediate
-        // update is shutting down. Never start two installers for the same exit.
-        if (Interlocked.CompareExchange(ref _installStarted, 1, 0) != 0) return false;
-
+        await Operations.WaitAsync();
         try
         {
+            if (ReadyInstallerPath is not { } installerPath || CachedResult is not { } release || _installStarted != 0) return false;
+            // Keep the verified file open without write/delete sharing until Setup has started.
+            using var package = OpenPackage(installerPath);
+            if (!await UpdateChecker.VerifyAssetAsync(package, release.Sha256))
+                throw new InvalidDataException("Installer digest mismatch");
             var psi = new ProcessStartInfo
             {
                 FileName = installerPath,
@@ -253,20 +268,22 @@ public static class UpdateService
             psi.ArgumentList.Add($"/LOG={installerPath}.install.log");
             using var installer = Process.Start(psi);
             if (installer is null) throw new InvalidOperationException("Could not start the update installer.");
+            _installStarted = 1;
             return true;
         }
         catch (Exception ex)
         {
-            Interlocked.Exchange(ref _installStarted, 0);
+            ReadyInstallerPath = null;
             Debug.WriteLine($"[Update] Failed to start installer: {ex}");
             SetStatus(UpdateStatus.Failed);
             return false;
         }
+        finally { Operations.Release(); }
     }
 
     public static void OpenUrl(string? url)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
         try
         {
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
@@ -285,6 +302,7 @@ public static class UpdateService
 
     private static void SetProgress(double progress)
     {
+        if (DownloadProgress == progress) return;
         DownloadProgress = progress;
         DownloadProgressChanged?.Invoke(progress);
     }

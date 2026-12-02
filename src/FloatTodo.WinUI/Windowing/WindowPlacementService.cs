@@ -43,7 +43,7 @@ internal sealed class MonitorService
         var dpi = NativeMethods.GetDpiForMonitor(handle, 0, out var x, out var y) == 0 ? x / 96.0 : 1;
         return new()
         {
-            Handle = handle,
+            Handle = handle, DeviceName = info.Device,
             MonitorArea = new(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom),
             WorkArea = new(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom),
             DpiScaleX = dpi, DpiScaleY = dpi, IsPrimary = (info.Flags & 1) != 0
@@ -195,22 +195,22 @@ internal sealed class WindowPlacementService(MainWindow window, nint hwnd)
 
     public void Restore(WindowSettings settings)
     {
-        var dpi = Monitor.DpiScaleX;
-        window.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
-            (int)Math.Round(settings.Left * dpi), (int)Math.Round(settings.Top * dpi),
-            (int)Math.Round(Math.Clamp(settings.Width, 280, 1000) * dpi),
-            (int)Math.Round(Math.Clamp(settings.Height, 220, 1600) * dpi)));
-        Place(settings.DockSide);
+        var r = DockGeometry.RestoreWindow(settings, _monitors.All());
+        window.AppWindow.MoveAndResize(new(r.Left, r.Top, r.Width, r.Height));
     }
 
     public void Save(WindowSettings settings, DockSide side)
     {
         var bounds = Bounds;
-        var dpi = Monitor.DpiScaleX;
+        var monitor = Monitor;
+        var dpi = monitor.DpiScaleX;
+        settings.DisplayName = monitor.DeviceName;
+        settings.WorkAreaOffsetX = (bounds.Left - monitor.WorkArea.Left) / dpi;
+        settings.WorkAreaOffsetY = (bounds.Top - monitor.WorkArea.Top) / monitor.DpiScaleY;
         settings.Left = bounds.Left / dpi;
-        settings.Top = bounds.Top / dpi;
+        settings.Top = bounds.Top / monitor.DpiScaleY;
         settings.Width = bounds.Width / dpi;
-        settings.Height = bounds.Height / dpi;
+        settings.Height = bounds.Height / monitor.DpiScaleY;
         settings.DockSide = side;
     }
 }

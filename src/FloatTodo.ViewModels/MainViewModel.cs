@@ -15,7 +15,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Today = today;
         Settings = settings;
-        settings.Appearance.PreviewContent = settings.Appearance.PreviewContent == PreviewContent.Timed ? PreviewContent.Timed : PreviewContent.All;
+        settings.Appearance.PreviewContent = Enum.IsDefined(settings.Appearance.PreviewContent) ? settings.Appearance.PreviewContent : PreviewContent.All;
         Today.PreviewContent = settings.Appearance.PreviewContent;
         Today.UpdateFontSize(settings.Appearance.FontSize);
     }

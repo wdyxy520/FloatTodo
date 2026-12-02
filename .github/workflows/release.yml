@@ -33,6 +33,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Test task storage and desktop workflows
+        shell: pwsh
+        run: dotnet run --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c Release -- -noLogo
+
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
@@ -55,6 +59,7 @@ jobs:
           files: |
             artifacts/installer/FloatTodo-Setup-*.exe
             artifacts/installer/FloatTodo-Portable-*.zip
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
           generate_release_notes: false

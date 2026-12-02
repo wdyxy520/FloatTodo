@@ -360,7 +360,7 @@
     <value>Exit Preview</value>
   </data>
   <data name="PreviewExitTooltip" xml:space="preserve">
-    <value>Exit Preview (Ctrl+Alt+N)</value>
+    <value>Exit preview</value>
   </data>
   <data name="PreviewExitName" xml:space="preserve">
     <value>Exit Preview</value>
@@ -375,7 +375,7 @@
     <value>Delete task</value>
   </data>
   <data name="CardDoneTooltip" xml:space="preserve">
-    <value>Save task (Ctrl+Enter)</value>
+    <value>Finish editing (Ctrl+Enter)</value>
   </data>
   <data name="CardAddItemPlaceholder" xml:space="preserve">
     <value>Add an item…</value>
@@ -461,7 +461,7 @@
   <data name="ToggleItemCompletionMenuItem.Text" xml:space="preserve">
     <value>Toggle completion</value>
   </data>
-  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter for a new line; Ctrl+Enter to save; Ctrl+Shift+Enter to save and add another task.</value></data>
+  <data name="TaskKeyboardHelp" xml:space="preserve"><value>Enter adds a line. Ctrl+Enter finishes editing. Ctrl+Shift+Enter starts another note.</value></data>
   <data name="TaskTimeMode" xml:space="preserve"><value>Time mode</value></data>
   <data name="TaskMinutes" xml:space="preserve"><value>Countdown in minutes</value></data>
   <data name="TaskTimeCancel" xml:space="preserve"><value>Cancel</value></data>
@@ -483,9 +483,9 @@
   <data name="TaskClearTime" xml:space="preserve"><value>Clear time</value></data>
   <data name="TaskTimeError" xml:space="preserve"><value>Could not set time: </value></data>
   <data name="TaskRestartCountdown" xml:space="preserve"><value>Restart countdown</value></data>
-  <data name="TaskDateOnlyHint" xml:space="preserve"><value>Without a specific time, the task is due at the end of the selected day.</value></data>
+  <data name="TaskDateOnlyHint" xml:space="preserve"><value>Date-only reminders are due at the end of the day.</value></data>
   <data name="TaskCountdown" xml:space="preserve"><value>Countdown</value></data>
-  <data name="TaskReminderHint" xml:space="preserve"><value>One reminder when due. Keep the app running; reminders also work while hidden in the tray.</value></data>
+  <data name="TaskReminderHint" xml:space="preserve"><value>Reminds you once while FloatTodo is running.</value></data>
   <data name="TaskArchiveView" xml:space="preserve"><value>Archive</value></data>
   <data name="TaskRestore" xml:space="preserve"><value>Restore to notes</value></data>
   <data name="TaskView" xml:space="preserve"><value>Item view</value></data>
@@ -497,14 +497,14 @@
   <data name="TaskPreviewTimed" xml:space="preserve"><value>Timed notes only</value></data>
   <data name="TaskPreviewAll" xml:space="preserve"><value>All notes</value></data>
   <data name="TaskCompleteArchive" xml:space="preserve"><value>Complete and archive</value></data>
-  <data name="TaskSaveContent" xml:space="preserve"><value>Save</value></data>
+  <data name="TaskSaveContent" xml:space="preserve"><value>Done</value></data>
   <data name="TaskMoreActions" xml:space="preserve"><value>More actions</value></data>
   <data name="GuideNewMemoTitle" xml:space="preserve"><value>Write it down</value></data>
   <data name="GuideNewMemoBody" xml:space="preserve"><value>Use the plus button to add a note or a to-do. Your edits are saved automatically.</value></data>
   <data name="GuideArchiveTitle" xml:space="preserve"><value>Notes and archive</value></data>
   <data name="GuideArchiveBody" xml:space="preserve"><value>Switch views using the two tabs above. Right-click a note to archive it. Find it in Archive whenever you want to restore it.</value></data>
   <data name="GuidePreviewTitle" xml:space="preserve"><value>Compact preview</value></data>
-  <data name="GuidePreviewBody" xml:space="preserve"><value>Use the preview button to keep a compact view of your notes on the desktop. Use the return button at the top right to edit again, or leave preview from the tray menu.</value></data>
+  <data name="GuidePreviewBody" xml:space="preserve"><value>Open the preview from the title bar or Window actions. Use its return button to edit again.</value></data>
   <data name="GuideSkip" xml:space="preserve"><value>Skip tour</value></data>
   <data name="GuideNext" xml:space="preserve"><value>Next</value></data>
   <data name="GuideDone" xml:space="preserve"><value>Get started</value></data>
@@ -517,6 +517,73 @@
   <data name="ClearArchiveConfirmMessage" xml:space="preserve"><value>Are you sure you want to delete all archived notes? This action cannot be undone.</value></data>
   <data name="BtnClear" xml:space="preserve"><value>Clear</value></data>
   <data name="BtnCancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="HotkeyTitle.Text" xml:space="preserve"><value>Wake &amp; New Note Hotkey</value></data>
+  <data name="HotkeyTitle.Text" xml:space="preserve"><value>Global shortcut</value></data>
   <data name="HotkeyDesc.Text" xml:space="preserve"><value>Bring FloatTodo to front and create a note</value></data>
+  <data name="WindowActions" xml:space="preserve"><value>Window actions</value></data>
+  <data name="RetrySave" xml:space="preserve"><value>Retry save</value></data>
+  <data name="WindowOrderError" xml:space="preserve"><value>Window order could not be updated (Windows error {0}).</value></data>
+  <data name="UpdateVerificationFailed" xml:space="preserve"><value>The installer could not be verified. Check for updates again.</value></data>
+  <data name="EmptyTimedPreview" xml:space="preserve"><value>No notes with a time set</value></data>
+  <data name="FontSizeTitle.Text" xml:space="preserve"><value>Text size</value></data>
+  <data name="UpdateSectionHeading.Text" xml:space="preserve"><value>Updates and app</value></data>
+  <data name="DefaultFontSize" xml:space="preserve"><value>{0} (default)</value></data>
+  <data name="UpdateDownloadFailed" xml:space="preserve"><value>Could not download or verify the installer. Retry or open the official release page.</value></data>
+  <data name="FocusMark.Text" xml:space="preserve"><value>Working on</value></data>
+  <data name="FocusTask" xml:space="preserve"><value>Work on this now</value></data>
+  <data name="UnfocusTask" xml:space="preserve"><value>Clear current focus</value></data>
+  <data name="ArchivedOn" xml:space="preserve"><value>Archived {0}</value></data>
+  <data name="ArchivedShort" xml:space="preserve"><value>Archived</value></data>
+  <data name="ExpandText" xml:space="preserve"><value>Show more</value></data>
+  <data name="CollapseText" xml:space="preserve"><value>Show less</value></data>
+  <data name="QuickCapture" xml:space="preserve"><value>Quick capture</value></data>
+  <data name="SnoozeTen" xml:space="preserve"><value>Remind me in 10 min</value></data>
+  <data name="QuickTen" xml:space="preserve"><value>In 10 min · {0}</value></data>
+  <data name="QuickMorning" xml:space="preserve"><value>Tomorrow morning · {0}</value></data>
+  <data name="CustomTime" xml:space="preserve"><value>Custom time…</value></data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Search notes</value></data>
+  <data name="SearchBox.AutomationProperties.Name" xml:space="preserve"><value>Search notes</value></data>
+  <data name="SearchNotes" xml:space="preserve"><value>Search notes (Ctrl+F)</value></data>
+  <data name="BothLists.Content" xml:space="preserve"><value>Search notes and archive</value></data>
+  <data name="CloseSearch.AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
+  <data name="NoResults" xml:space="preserve"><value>No matching notes</value></data>
+  <data name="ConflictLabel.Text" xml:space="preserve"><value>Global shortcut is in use</value></data>
+  <data name="ChangeShortcut.Content" xml:space="preserve"><value>Change</value></data>
+  <data name="UndoButton.Content" xml:space="preserve"><value>Undo</value></data>
+  <data name="UndoArchive" xml:space="preserve"><value>Archived</value></data>
+  <data name="UndoRestore" xml:space="preserve"><value>Restored to notes</value></data>
+  <data name="UndoDelete" xml:space="preserve"><value>Deleted</value></data>
+  <data name="UndoSchedule" xml:space="preserve"><value>Schedule changed</value></data>
+  <data name="UndoSplit" xml:space="preserve"><value>Split into notes</value></data>
+  <data name="SavedLabel.Text" xml:space="preserve"><value>Saved</value></data>
+  <data name="SplitItems" xml:space="preserve"><value>Split into {0} notes</value></data>
+  <data name="SplitConfirm" xml:space="preserve"><value>Split notes</value></data>
+  <data name="ReminderActions.Content" xml:space="preserve"><value>Actions</value></data>
+  <data name="LocateReminder.Text" xml:space="preserve"><value>Show note</value></data>
+  <data name="CompleteReminder.Text" xml:space="preserve"><value>Complete and archive</value></data>
+  <data name="SnoozeReminder.Text" xml:space="preserve"><value>Remind me in 10 min</value></data>
+  <data name="MissingReminder" xml:space="preserve"><value>This note was deleted.</value></data>
+  <data name="PreviewNext" xml:space="preserve"><value>Up next · focus and nearest deadlines</value></data>
+  <data name="ApplyShortcut.Content" xml:space="preserve"><value>Apply</value></data>
+  <data name="ShortcutBehavior.Header" xml:space="preserve"><value>When I press the shortcut</value></data>
+  <data name="ShowPanelChoice.Content" xml:space="preserve"><value>Show panel</value></data>
+  <data name="CaptureChoice.Content" xml:space="preserve"><value>Start a quick note</value></data>
+  <data name="ShortcutAvailable" xml:space="preserve"><value>Shortcut is active</value></data>
+  <data name="ShortcutInUse" xml:space="preserve"><value>This shortcut is in use. Enter another combination.</value></data>
+  <data name="ShortcutFormat" xml:space="preserve"><value>Use Ctrl or Alt with a letter or digit. Shift is optional.</value></data>
+  <data name="DataHeading.Text" xml:space="preserve"><value>Local data</value></data>
+  <data name="BackupJson.Content" xml:space="preserve"><value>Back up as JSON</value></data>
+  <data name="ExportMarkdown.Content" xml:space="preserve"><value>Export Markdown</value></data>
+  <data name="RestoreJson.Content" xml:space="preserve"><value>Restore from backup…</value></data>
+  <data name="ChooseBackupPath" xml:space="preserve"><value>Choose a separate file for your backup.</value></data>
+  <data name="ExportedTo" xml:space="preserve"><value>Exported to {0}</value></data>
+  <data name="DataError" xml:space="preserve"><value>Operation failed. {0}</value></data>
+  <data name="RestoreSummary" xml:space="preserve"><value>The backup contains {0} notes. {1} can be added, {2} are identical and {3} conflict. Existing versions are kept.
+
+Destination
+{4}</value></data>
+  <data name="RestoreTitle" xml:space="preserve"><value>Restore backup</value></data>
+  <data name="RestoreMerge" xml:space="preserve"><value>Add new notes</value></data>
+  <data name="RestoredCount" xml:space="preserve"><value>Restored and saved {0} notes.</value></data>
+  <data name="ShortcutRetained" xml:space="preserve"><value>This combination is in use. Your shortcut {0} is still active.</value></data>
+  <data name="ShortTime" xml:space="preserve"><value>Time</value></data>
 </root>

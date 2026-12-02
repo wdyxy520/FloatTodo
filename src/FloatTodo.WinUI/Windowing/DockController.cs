@@ -17,10 +17,13 @@ internal sealed class DockController : IDisposable
     private readonly WindowMessageHook _hook;
     private readonly DispatcherQueueTimer _leaveTimer, _intent;
     private readonly DockSession _session = new();
-    private bool _hidden, _disposed, _explicitHide;
+    private bool _hidden, _disposed, _explicitHide, _waitForEntry;
+    private long? _outsideSince;
+    private static readonly TimeSpan LeaveDelay = TimeSpan.FromMilliseconds(450);
     private readonly WindowDragController _drag;
 
     public DockSide Side => _session.Side;
+    public bool IsHidden => _hidden || _explicitHide;
     public bool IsInteracting => _drag.IsInteracting;
 
     public DockController(MainWindow window, nint hwnd)
@@ -39,8 +42,8 @@ internal sealed class DockController : IDisposable
 
         _leaveTimer = window.DispatcherQueue.CreateTimer();
         _leaveTimer.IsRepeating = false;
-        _leaveTimer.Interval = TimeSpan.FromMilliseconds(450);
-        _leaveTimer.Tick += (_, _) => CheckLeaveTimeout();
+        _leaveTimer.Interval = LeaveDelay;
+        _leaveTimer.Tick += (_, _) => UpdatePollState();
 
         _drag = new(window, _placement, this);
 
@@ -52,13 +55,14 @@ internal sealed class DockController : IDisposable
 
         window.PanelRoot.PointerEntered += (_, _) =>
         {
-            _leaveTimer.Stop();
+            _outsideSince = null;
             if (!_explicitHide && _session.State == PanelState.Hiding) Show();
+            UpdatePollState();
         };
 
         window.PanelRoot.PointerExited += (_, _) =>
         {
-            TryStartLeaveTimer();
+            UpdatePollState();
         };
 
         _hook.Filter = (msg, wp, lp) =>
@@ -87,7 +91,9 @@ internal sealed class DockController : IDisposable
     public void Show(bool activate = false)
     {
         _explicitHide = false;
+        _waitForEntry = activate;
         _session.RequestVisible(true);
+        if (!_hidden) _window.ApplyTopmost();
         if (activate) NativeMethods.SetForegroundWindow(_hwnd);
         UpdatePollState();
     }
@@ -95,6 +101,7 @@ internal sealed class DockController : IDisposable
     public void Hide(bool explicitRequest = true)
     {
         if (_window.IsPreviewMode) return;
+        _outsideSince = null;
         _explicitHide = explicitRequest;
         _leaveTimer.Stop();
         _session.RequestVisible(false);
@@ -145,29 +152,6 @@ internal sealed class DockController : IDisposable
         UpdatePollState();
     }
 
-    private void TryStartLeaveTimer()
-    {
-        if (_disposed || _hidden || _window.IsPreviewMode || Side == DockSide.None || !_window.Settings.Window.AutoHide) return;
-        if (_window.ViewModel.IsEditing || _window.IsDialogOpen || _session.State == PanelState.Dragging || IsInteracting) return;
-        _leaveTimer.Stop();
-        _leaveTimer.Start();
-    }
-
-    private void CheckLeaveTimeout()
-    {
-        if (_disposed || _hidden || _window.IsPreviewMode || _window.IsFeatureGuideOpen || Side == DockSide.None || !_window.Settings.Window.AutoHide) return;
-        if (_window.ViewModel.IsEditing || _window.IsDialogOpen || _session.State == PanelState.Dragging || IsInteracting) return;
-
-        NativeMethods.GetCursorPos(out var p);
-        if (_placement.Bounds.Contains(new(p.X, p.Y)) || _edge.Contains(p.X, p.Y))
-        {
-            // 鼠标实际仍在窗口或边缘把手内，不隐藏
-            return;
-        }
-
-        Hide(false);
-    }
-
     private void Transition(PanelTransition request)
     {
         if (_disposed) return;
@@ -199,23 +183,34 @@ internal sealed class DockController : IDisposable
 
     public void UpdatePollState()
     {
-        if (_disposed || _leaveTimer is null) return;
-        var shouldAutoHide = !_hidden && !_window.IsPreviewMode && Side != DockSide.None && _window.Settings.Window.AutoHide;
-        if (!shouldAutoHide)
+        if (_disposed) return;
+        _leaveTimer.Stop();
+        if (_hidden || _window.IsPreviewMode || Side == DockSide.None || !_window.Settings.Window.AutoHide ||
+            _session.State is PanelState.Hiding or PanelState.Dragging)
         {
-            _leaveTimer.Stop();
+            _outsideSince = null;
             return;
         }
-
-        NativeMethods.GetCursorPos(out var p);
-        if (!_placement.Bounds.Contains(new(p.X, p.Y)) && !_edge.Contains(p.X, p.Y))
+        // An unactivated edge reveal can miss XAML PointerExited. Sample the real cursor
+        // only while the dock is visible, and require a full uninterrupted leave interval.
+        var delay = LeaveDelay;
+        if (NativeMethods.GetCursorPos(out var p))
         {
-            TryStartLeaveTimer();
+            var inside = _placement.Bounds.Contains(new(p.X, p.Y)) || _edge.Contains(p.X, p.Y);
+            if (inside) _waitForEntry = false;
+            if (inside || _waitForEntry || _window.ViewModel.IsEditing || _window.IsDialogOpen ||
+                _window.Main.IsSettingsOpen || _window.IsFeatureGuideOpen || IsInteracting ||
+                (_window.PanelRoot.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Count > 0))
+                _outsideSince = null;
+            else
+            {
+                _outsideSince ??= System.Diagnostics.Stopwatch.GetTimestamp();
+                delay -= System.Diagnostics.Stopwatch.GetElapsedTime(_outsideSince.Value);
+                if (delay <= TimeSpan.Zero) { Hide(false); return; }
+            }
         }
-        else
-        {
-            _leaveTimer.Stop();
-        }
+        _leaveTimer.Interval = delay < TimeSpan.FromMilliseconds(10) ? TimeSpan.FromMilliseconds(10) : delay;
+        _leaveTimer.Start();
     }
 
     private void Save()

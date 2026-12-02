@@ -37,7 +37,8 @@ public static class MemoMigration
             {
                 Id = id, CreatedAt = source.CreatedAt, Order = result.Count, Text = text,
                 IsCompleted = completed || source.IsArchived, IsArchived = completed || source.IsArchived,
-                DueAt = source.DueAt, DueDate = source.DueDate,
+                DueAt = source.DueAt, DueDate = source.DueDate, ArchivedAt = source.ArchivedAt,
+                SnoozedUntil = source.SnoozedUntil, ReminderToken = source.ReminderToken, IsFocus = id == source.Id && source.IsFocus,
                 CountdownMinutes = source.CountdownMinutes, ReminderSent = source.ReminderSent
             });
         }

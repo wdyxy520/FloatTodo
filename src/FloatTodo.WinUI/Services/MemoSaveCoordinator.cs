@@ -16,7 +16,7 @@ public sealed class MemoSaveCoordinator
         _revision = storage.NeedsUpgrade ? 1 : 0;
         _timer = dispatcher.CreateTimer(); _timer.Interval = TimeSpan.FromMilliseconds(450); _timer.IsRepeating = false;
         _timer.Tick += async (_, _) => await FlushAsync();
-        viewModel.SaveRequested += () => { _revision++; _timer.Stop(); _timer.Start(); };
+        viewModel.SaveRequested += () => { viewModel.SavedToDisk = false; _revision++; _timer.Stop(); _timer.Start(); };
         if (_revision != 0) _timer.Start();
     }
     public async Task<bool> FlushAsync()
@@ -25,40 +25,19 @@ public sealed class MemoSaveCoordinator
         await _writeGate.WaitAsync();
         try
         {
-            if (_saved == _revision) return true;
-            var revision = _revision;
-            var snapshot = _viewModel.Snapshot();
-            await Task.Run(() => _storage.Save(snapshot));
-            _saved = revision; _viewModel.ErrorMessage = "";
-            if (_saved != _revision) _timer.Start();
+            while (_saved != _revision)
+            {
+                var revision = _revision;
+                var snapshot = _viewModel.Snapshot();
+                await Task.Run(() => _storage.Save(snapshot));
+                _saved = revision;
+            }
+            _viewModel.SavedToDisk = _saved > 0;
+            _viewModel.SaveErrorMessage = "";
             return true;
         }
-        catch (Exception e) { _viewModel.ErrorMessage = Shell.Loc.Get("SaveFailed") + e.Message; return false; }
+        catch (Exception e) { _viewModel.SaveErrorMessage = Shell.Loc.Get("SaveFailed") + e.Message; return false; }
         finally { _writeGate.Release(); }
     }
 
-    public void FlushSync()
-    {
-        _timer.Stop();
-        if (_writeGate.Wait(TimeSpan.FromMilliseconds(500)))
-        {
-            try
-            {
-                if (_saved == _revision) return;
-                var revision = _revision;
-                var snapshot = _viewModel.Snapshot();
-                _storage.Save(snapshot);
-                _saved = revision;
-                _viewModel.ErrorMessage = "";
-            }
-            catch (Exception e)
-            {
-                _viewModel.ErrorMessage = Shell.Loc.Get("SaveFailed") + e.Message;
-            }
-            finally
-            {
-                _writeGate.Release();
-            }
-        }
-    }
 }
