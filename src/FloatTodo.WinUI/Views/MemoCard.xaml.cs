@@ -94,7 +94,7 @@ public sealed partial class MemoCard : UserControl
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MemoViewModel.IsEditing) or nameof(MemoViewModel.IsExpanded)) RefreshMode();
+        if (e.PropertyName == nameof(MemoViewModel.IsEditing)) RefreshMode();
         if (e.PropertyName == nameof(MemoViewModel.Text) && _vm?.IsEditing == false) RenderPreview();
         if (e.PropertyName is nameof(MemoViewModel.IsArchived) or nameof(MemoViewModel.HasTime)
             or nameof(MemoViewModel.HasContent) or nameof(MemoViewModel.IsFocus) or nameof(MemoViewModel.ArchivedAt)) RefreshCommands();
@@ -108,9 +108,7 @@ public sealed partial class MemoCard : UserControl
         Editor.IsTabStop = !editing;
         BodyEditor.Visibility = EditOutline.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         DisplayText.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
-        DisplayText.MaxLines = _vm.IsExpanded ? 0 : 4;
         if (!editing) RenderPreview();
-        UpdateExpandAction();
         if (IsLoaded) LabelContainer();
         RefreshArchiveAction();
     }
@@ -164,18 +162,6 @@ public sealed partial class MemoCard : UserControl
         _runs.Add(run);
     }
 
-    private void DisplayTrimChanged(RichTextBlock sender, IsTextTrimmedChangedEventArgs args) => UpdateExpandAction();
-    private void UpdateExpandAction()
-    {
-        if (ExpandButton is null || _vm is null) return;
-        ExpandButton.Visibility = !_vm.IsEditing && (_vm.IsExpanded || DisplayText.IsTextTrimmed) ? Visibility.Visible : Visibility.Collapsed;
-        ExpandButton.Content = Loc.Get(_vm.IsExpanded ? "CollapseText" : "ExpandText");
-    }
-    private void ToggleExpanded(object sender, RoutedEventArgs e)
-    {
-        if (_vm is not null) _vm.IsExpanded = !_vm.IsExpanded;
-    }
-
     private void AfterTextChanged(object sender, TextChangedEventArgs args)
     {
         if (_pasteStart is not { } paste || _vm is not { IsEditing: true } vm) return;
@@ -214,28 +200,39 @@ public sealed partial class MemoCard : UserControl
 
     private int CaretAt(Point point)
     {
+        if (point.Y < 0) return 0;
+        if (point.Y >= DisplayText.ActualHeight) return BodyEditor.Text.Length;
         var position = DisplayText.GetPositionFromPoint(point);
-        if (position is null) return point.Y < 0 ? 0 : BodyEditor.Text.Length;
+        if (position is null) return BodyEditor.Text.Length;
         var start = 0;
         foreach (var run in _runs)
         {
             // TextPointer offsets include inline formatting boundaries. TextBox offsets do not.
             if (position.Offset <= run.ContentEnd.Offset)
-                return start + Math.Clamp(position.Offset - run.ContentStart.Offset, 0, run.Text.Length);
+            {
+                var offset = Math.Clamp(position.Offset - run.ContentStart.Offset, 0, run.Text.Length);
+                // A hit beyond the last glyph and a hit at the next line's start share
+                // an offset *after* LF. Only the former has backward affinity.
+                if (position.LogicalDirection == LogicalDirection.Backward && offset > 0 && run.Text[offset - 1] == '\n')
+                    offset--;
+                if (offset > 0 && offset < run.Text.Length && char.IsSurrogatePair(run.Text, offset - 1))
+                    offset += position.LogicalDirection == LogicalDirection.Backward ? 1 : -1;
+                return start + offset;
+            }
             start += run.Text.Length;
         }
         return start;
     }
 
     internal bool IsComposing => _composing;
+    internal bool HasEditorFocus => BodyEditor.FocusState != FocusState.Unfocused;
 
-    internal void FocusEditor(int? caret = null)
+    internal void FocusEditor()
     {
         if (_vm?.IsEditing != true || !IsLoaded) return;
         var (start, length) = _vm.EditorSelection;
-        start = Math.Clamp(caret ?? start, 0, BodyEditor.Text.Length);
-        length = caret.HasValue ? 0 : Math.Clamp(length, 0, BodyEditor.Text.Length - start);
-        BodyEditor.Select(start, length);
+        start = Math.Clamp(start, 0, BodyEditor.Text.Length);
+        length = Math.Clamp(length, 0, BodyEditor.Text.Length - start);
         BodyEditor.Focus(FocusState.Programmatic);
         if (BodyEditor.SelectionStart != start || BodyEditor.SelectionLength != length)
             BodyEditor.Select(start, length);
@@ -245,8 +242,9 @@ public sealed partial class MemoCard : UserControl
     {
         if (_vm is null) return;
         var target = _vm;
+        target.EditorSelection = (caret, 0);
         target.BeginEditCommand.Execute(null);
-        if (_vm == target) FocusEditor(caret);
+        if (_vm == target) FocusEditor();
     }
 
     private void OnCardTapped(object sender, TappedRoutedEventArgs e)

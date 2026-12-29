@@ -29,7 +29,6 @@ public sealed partial class MemoViewModel : ObservableObject
     public bool IsEditing => ViewMode == MemoViewMode.Editing;
     public bool IsReadOnly => !IsEditing;
     public bool HasTime => _model.DueAt is not null || _model.DueDate is not null;
-    [ObservableProperty] private bool isExpanded;
     public bool IsFocus => _model.IsFocus;
     public DateTimeOffset? ArchivedAt => _model.ArchivedAt;
     public DateTimeOffset? SnoozedUntil => _model.SnoozedUntil;

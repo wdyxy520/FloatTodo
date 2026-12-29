@@ -7,6 +7,19 @@ namespace FloatTodo.Core.Tests;
 public class MemoViewModelTests
 {
     [Fact]
+    public void SwitchingCardsPreservesMixedLineEndingsAndUnicode()
+    {
+        const string text = "一\r\n二\n\n📌 https://example.org 之后\r尾行";
+        var today = new TodayViewModel([new() { Text = text }, new() { Text = "short" }]);
+        var first = today.Memos[0];
+        today.Edit(first);
+        today.Edit(today.Memos[1]);
+        Assert.Equal("一\r二\r\r📌 https://example.org 之后\r尾行", first.EditorText);
+        var saved = today.Snapshot();
+        Assert.Equal(text, saved[0].Text);
+    }
+
+    [Fact]
     public void CompletingArchivesWithoutReorderingAndRestoringKeepsOriginalPosition()
     {
         var today = new TodayViewModel([new() { Text = "a" }, new() { Text = "b" }, new() { Text = "c" }]);

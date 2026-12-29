@@ -35,11 +35,11 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions>
             <StackPanel x:Name="Editor" Background="Transparent" IsTabStop="True" KeyDown="OnPreviewKeyDown">
                 <TextBlock x:Name="FocusMark" x:Uid="FocusMark" Style="{StaticResource SupportingText}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed"/>
-                <RichTextBlock x:Name="DisplayText" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextTrimmedChanged="DisplayTrimChanged" TextWrapping="Wrap" IsTextSelectionEnabled="False" IsTabStop="False"
-                               FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" Margin="0,4" MinHeight="20">
+                <RichTextBlock x:Name="DisplayText"
+                               TextWrapping="Wrap" IsTextSelectionEnabled="False" IsTabStop="False"
+                               FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}" Margin="0,3,0,5" MinHeight="20">
                     <Paragraph x:Name="PreviewParagraph"/>
                 </RichTextBlock>
-                <Button x:Name="ExpandButton" Click="ToggleExpanded" Visibility="Collapsed" Style="{StaticResource IconTextButtonStyle}" Padding="0,2" MinHeight="24"/>
                 <TextBox x:Name="BodyEditor" x:Uid="BodyEditor" Style="{StaticResource InlineEditor}"
                          AcceptsReturn="True" ContextFlyout="{x:Null}" Visibility="Collapsed"
                          FontSize="{x:Bind ViewModel.BodyFontSize, Mode=OneWay}"
