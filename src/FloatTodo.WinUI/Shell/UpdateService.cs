@@ -52,7 +52,7 @@ public static class UpdateService
     public static string GetCurrentVersionString()
     {
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
-        return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.3.8";
+        return ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "0.4.1";
     }
 
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
@@ -68,7 +68,7 @@ public static class UpdateService
         CachedResult = null;
         var currentVersionStr = GetCurrentVersionString();
         Version.TryParse(currentVersionStr, out var currentVersion);
-        currentVersion ??= new Version(0, 3, 5);
+        currentVersion ??= new Version(0, 4, 1);
 
         SetStatus(UpdateStatus.Checking);
 

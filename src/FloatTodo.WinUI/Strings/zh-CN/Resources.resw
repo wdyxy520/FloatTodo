@@ -533,8 +533,6 @@
   <data name="UnfocusTask" xml:space="preserve"><value>取消现在做</value></data>
   <data name="ArchivedOn" xml:space="preserve"><value>归档于 {0}</value></data>
   <data name="ArchivedShort" xml:space="preserve"><value>已归档</value></data>
-  <data name="ExpandText" xml:space="preserve"><value>展开全文</value></data>
-  <data name="CollapseText" xml:space="preserve"><value>收起全文</value></data>
   <data name="QuickCapture" xml:space="preserve"><value>快速记一条</value></data>
   <data name="SnoozeTen" xml:space="preserve"><value>10 分钟后提醒</value></data>
   <data name="QuickTen" xml:space="preserve"><value>10 分钟后 · {0}</value></data>

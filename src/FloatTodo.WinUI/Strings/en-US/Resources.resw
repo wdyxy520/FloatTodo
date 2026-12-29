@@ -533,8 +533,6 @@
   <data name="UnfocusTask" xml:space="preserve"><value>Clear current focus</value></data>
   <data name="ArchivedOn" xml:space="preserve"><value>Archived {0}</value></data>
   <data name="ArchivedShort" xml:space="preserve"><value>Archived</value></data>
-  <data name="ExpandText" xml:space="preserve"><value>Show more</value></data>
-  <data name="CollapseText" xml:space="preserve"><value>Show less</value></data>
   <data name="QuickCapture" xml:space="preserve"><value>Quick capture</value></data>
   <data name="SnoozeTen" xml:space="preserve"><value>Remind me in 10 min</value></data>
   <data name="QuickTen" xml:space="preserve"><value>In 10 min · {0}</value></data>

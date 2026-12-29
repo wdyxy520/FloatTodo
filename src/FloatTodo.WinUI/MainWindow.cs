@@ -68,22 +68,36 @@ public sealed partial class MainWindow : Window
 
     public bool ShouldBeTopmost => IsPreviewMode || Main.Topmost;
 
+    private static bool IsTopmost(nint hwnd) => (NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0;
+
     public void ApplyTopmost(bool showWithoutActivation = false)
     {
         if (showWithoutActivation) AppWindow.Show(false);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         if (hwnd == 0) return;
         var expected = ShouldBeTopmost;
-        bool Actual() => (NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0;
-        if (Actual() == expected) { UpdatePinVisual(); return; }
+        if (IsTopmost(hwnd) == expected) { UpdatePinVisual(); return; }
+        const uint keepGeometryAndFocus = 0x0001 | 0x0002 | 0x0010;
+        // HWND_NOTOPMOST puts us ahead of every ordinary window. When repairing
+        // an inactive panel, demote it directly behind the user's foreground app.
+        if (!expected)
+        {
+            var foreground = NativeMethods.GetForegroundWindow();
+            if (foreground != 0 && foreground != hwnd && !IsTopmost(foreground) &&
+                NativeMethods.GetWindowThreadProcessId(foreground, out var pid) != 0 && pid != Environment.ProcessId &&
+                NativeMethods.SetWindowPos(hwnd, foreground, 0, 0, 0, 0, keepGeometryAndFocus) && !IsTopmost(hwnd))
+            {
+                UpdatePinVisual();
+                return;
+            }
+        }
         if (AppWindow.Presenter is OverlappedPresenter presenter && presenter.IsAlwaysOnTop != expected)
             presenter.IsAlwaysOnTop = expected;
-        if (Actual() == expected) { UpdatePinVisual(); return; }
-        const uint keepGeometryAndFocus = 0x0001 | 0x0002 | 0x0010;
+        if (IsTopmost(hwnd) == expected) { UpdatePinVisual(); return; }
         if (!NativeMethods.SetWindowPos(hwnd, expected ? -1 : -2, 0, 0, 0, 0, keepGeometryAndFocus))
         {
             var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-            System.Diagnostics.Trace.TraceWarning($"FloatTodo topmost={expected}, actual={Actual()}, Win32={error}");
+            System.Diagnostics.Trace.TraceWarning($"FloatTodo topmost={expected}, actual={IsTopmost(hwnd)}, Win32={error}");
             ViewModel.ErrorMessage = Loc.Format("WindowOrderError", error);
         }
         UpdatePinVisual();
@@ -222,7 +236,6 @@ public sealed partial class MainWindow : Window
             {
                 case nameof(MainViewModel.Topmost):
                     ApplyTopmost();
-                    UpdatePinVisual();
                     break;
                 case nameof(MainViewModel.Theme):
                 case nameof(MainViewModel.Backdrop):
@@ -745,7 +758,7 @@ public sealed partial class MainWindow : Window
     {
         if (_pin is null) return;
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var pinned = hwnd != 0 && !IsPreviewMode ? (NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() & 8) != 0 : Main.Topmost;
+        var pinned = hwnd != 0 && !IsPreviewMode ? IsTopmost(hwnd) : Main.Topmost;
         _pin.IsChecked = pinned;
         var glyph = pinned ? AppIcons.Pinned : AppIcons.Pin;
         if (_pin.Content is not FontIcon icon || icon.Glyph != glyph) _pin.Content = AppIcons.Create(glyph, 15);

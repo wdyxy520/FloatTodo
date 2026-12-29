@@ -4,7 +4,7 @@ Windows 桌面悬浮记事工具。基于 **WinUI 3 / .NET 10 / Windows App SDK 
 
 ## 事项与倒计时
 
-- 记事和归档共用文字卡片。长文默认显示四行，可以展开全文，也可以直接点击可见文字开始编辑。
+- 记事和归档卡片始终显示全文，长文随列表滚动。点击正文即可编辑。
 - 标题栏切换记事与归档。窄窗将桌面预览、设置等命令收进“窗口操作”，并保留图钉、拖动区域和收起按钮。
 - 点击正文会把插入点放到对应字符。窗口内 Ctrl+N 新增，Enter 换行，Ctrl+Enter 完成编辑，Ctrl+Shift+Enter 继续新建。连续新增复用空草稿，开始输入后才将该卡片写入记事文件。
 - 编辑时，时间、更多和完成编辑固定在窗口底部。写入成功后显示“已保存”。菜单关闭后恢复原选区。归档与单条删除都支持撤销，列表里按 Ctrl+Z 也可撤销上一次操作。
@@ -39,11 +39,15 @@ dotnet run --project tests/FloatTodo.Core.Tests/FloatTodo.Core.Tests.csproj -c R
 
 真实窗口回归使用 Windows PowerShell，在交互式桌面运行 `powershell.exe -NoProfile -File scripts/test-winui-interaction.ps1 -AppPath <Release版FloatTodo.exe路径>`。脚本使用独立临时数据覆盖点击定位、快捷键、菜单与关闭保存。
 
+附加 `-CardsOnly` 可单独测试全文显示、换行、链接前后、选点和滚动。用 `-WindowWidth 280 -FontSize 20` 测窄窗大字，或用 `-WindowWidth 420 -FontSize 11` 测宽窗小字。脚本会报告窗口的实际 DPI。若当前中文输入法输入 `nihao` 按空格可得到“你好”，可再加 `-TestPinyin` 验证在 emoji 后组字上屏。测试期间请让脚本独占鼠标和键盘。
+
+附加 `-WindowOnly` 可单独测试置顶。脚本会用另一个普通窗口遮挡面板，在开启和关闭置顶时分别核对实际遮挡顺序、焦点、图钉状态、设置保存、桌面预览和隐藏后恢复。
+
 安装器构建需要 Inno Setup 6。输出：
 
 - `artifacts/publish/win-x64/`：自包含目录。
 - `artifacts/portable/FloatTodo.exe`：自包含单文件，运行时解压依赖。
-- `artifacts/installer/FloatTodo-Setup-0.4.0.exe`：默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装；支持静默安装、覆盖安装和卸载。用户数据不纳入卸载。
+- `artifacts/installer/FloatTodo-Setup-0.4.1.exe` 默认安装到 Program Files，可用 `/CURRENTUSER` 做当前用户安装，支持静默安装、覆盖安装和卸载。卸载时保留用户数据。
 
 调试时可隔离数据：
 

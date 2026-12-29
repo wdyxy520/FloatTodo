@@ -138,6 +138,17 @@ public sealed partial class MainPage : Page
         _pendingFocus = vm;
         CardsList.ScrollIntoView(vm, ScrollIntoViewAlignment.Leading);
         if (RealizedCard(vm) is { IsLoaded: true } card) FocusRequestedCard(card);
+        // Activation and list realization can restore focus to the previous item
+        // after Loaded. Retry only for the same draft, without resetting live input.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_editor != vm || !vm.IsEditing || !IsLoaded || App.CurrentWindow?.IsDialogOpen != false) return;
+            if (RealizedCard(vm) is { IsLoaded: true } current && current.ViewModel == vm)
+            {
+                _pendingFocus = null;
+                if (!current.HasEditorFocus) current.FocusEditor();
+            }
+        });
     }
 
     private void FocusRequestedCard(MemoCard card)
